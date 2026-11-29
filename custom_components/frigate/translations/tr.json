@@ -7,16 +7,31 @@
           "url": "URL",
           "validate_ssl": "SSL Doğrula",
           "username": "Kullanıcı Adı (isteğe bağlı)",
-          "password": "Şifre (isteğe bağlı)"
+          "password": "Şifre (isteğe bağlı)",
+          "auth_mode": "Kimlik doğrulama modu"
+        },
+        "data_description": {
+          "auth_mode": "'Frigate girişi', Frigate'in yerel kullanıcı adı/şifre girişini kullanır. 'HTTP Basic Auth', kullanıcı adı ve şifreyi her istekte Basic Authorization başlığı olarak gönderir (Frigate'in önünde Basic Auth uygulayan ters proxy'ler için). 'Bearer belirteci', şifreyi her istekte sabit bir Bearer Authorization başlığı olarak gönderir (kullanıcı adı yok sayılır); sabit bir belirteç bekleyen ters proxy'ler için bunu kullanın."
         }
       }
     },
     "error": {
       "cannot_connect": "Bağlantı kurulamadi",
-      "invalid_url": "Geçersiz URL"
+      "invalid_url": "Geçersiz URL",
+      "basic_auth_missing_credentials": "HTTP Basic Auth için hem kullanıcı adı hem de şifre gerekir",
+      "bearer_auth_missing_token": "Bearer belirteci kimlik doğrulaması için belirtecin şifre alanına girilmesi gerekir"
     },
     "abort": {
       "already_configured": "Cihaz zaten yapılandırılmış"
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "login": "Frigate girişi",
+        "basic": "HTTP Basic Auth",
+        "bearer": "Bearer belirteci"
+      }
     }
   },
   "options": {
@@ -33,6 +48,21 @@
     },
     "abort": {
       "only_advanced_options": "Gelişmiş mod devre dışı ve sadece gelişmiş seçenekler mevcut"
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "MQTT kurulu değil",
+      "description": "Frigate'in Frigate sunucusundan olay alabilmesi için MQTT entegrasyonu gerekir. MQTT'yi Frigate'in kullandığı aynı broker ile kurun. Frigate kendiliğinden toparlanacaktır."
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "Temel Yapılandırma"
+        }
+      }
     }
   }
 }
