@@ -7,16 +7,31 @@
           "url": "URL",
           "validate_ssl": "Valider SSL",
           "username": "Nom d'utilisateur (facultatif)",
-          "password": "Mot de passe (facultatif)"
+          "password": "Mot de passe (facultatif)",
+          "auth_mode": "Mode d'authentification"
+        },
+        "data_description": {
+          "auth_mode": "'Connexion Frigate' utilise la connexion native de Frigate par nom d'utilisateur et mot de passe. 'HTTP Basic Auth' envoie le nom d'utilisateur et le mot de passe dans un en-tête Basic Authorization à chaque requête (pour les reverse proxies qui imposent une authentification Basic devant Frigate). 'Jeton Bearer' envoie le mot de passe sous forme d'en-tête Bearer Authorization statique à chaque requête (le nom d'utilisateur est ignoré) ; à utiliser avec les reverse proxies qui attendent un jeton statique."
         }
       }
     },
     "error": {
       "cannot_connect": "Échec de la connexion",
-      "invalid_url": "URL invalide"
+      "invalid_url": "URL invalide",
+      "basic_auth_missing_credentials": "L'authentification HTTP Basic nécessite à la fois un nom d'utilisateur et un mot de passe",
+      "bearer_auth_missing_token": "L'authentification par jeton Bearer nécessite que le jeton soit saisi dans le champ du mot de passe"
     },
     "abort": {
       "already_configured": "L'appareil est déjà configuré"
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "login": "Connexion Frigate",
+        "basic": "HTTP Basic Auth",
+        "bearer": "Jeton Bearer"
+      }
     }
   },
   "options": {
@@ -33,6 +48,21 @@
     },
     "abort": {
       "only_advanced_options": "Le mode avancé est désactivé et il n'y a que des options avancées"
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "MQTT n'est pas configuré",
+      "description": "Frigate a besoin de l'intégration MQTT pour recevoir les événements du serveur Frigate. Configurez MQTT avec le même broker que celui utilisé par Frigate. Frigate se rétablira de lui-même."
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "Configuration de base"
+        }
+      }
     }
   }
 }
