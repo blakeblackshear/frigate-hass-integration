@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/python:1-3.13
+FROM mcr.microsoft.com/devcontainers/python:3-3.14
 
 COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /usr/local/bin/
 

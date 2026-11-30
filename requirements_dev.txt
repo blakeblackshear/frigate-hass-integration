@@ -3,9 +3,10 @@ black
 flake8
 mypy
 pre-commit
-pycares==4.9.0
 pytest
-pytest-homeassistant-custom-component==0.13.233
+pytest-homeassistant-custom-component==0.13.320
+# Not a declared dependency of homeassistant, but imported by its camera component.
+PyTurboJPEG==1.8.0
 pylint-pytest
 pylint
 pytest-aiohttp
