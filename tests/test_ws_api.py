@@ -271,6 +271,7 @@ async def test_get_events_success(hass: HomeAssistant, hass_ws_client: Any) -> N
         "has_clip": True,
         "has_snapshot": True,
         "favorites": True,
+        "sort": "date_asc",
     }
 
     events_success = {"events": "summary"}
@@ -289,6 +290,7 @@ async def test_get_events_success(hass: HomeAssistant, hass_ws_client: Any) -> N
         True,
         True,
         True,
+        "date_asc",
         decode_json=False,
     )
     assert response["success"]
@@ -678,6 +680,7 @@ async def test_get_reviews_unreviewed_success(
         "before": 1735100000.0,
         "limit": 10,
         "reviewed": False,
+        "sort": "date_asc",
     }
 
     reviews_success = {"reviews": "data"}
@@ -694,6 +697,7 @@ async def test_get_reviews_unreviewed_success(
         1735100000.0,
         10,
         False,
+        "date_asc",
         decode_json=False,
     )
     assert response["success"]
@@ -731,6 +735,7 @@ async def test_get_reviews_reviewed_success(
         None,
         None,
         True,
+        None,
         decode_json=False,
     )
     assert response["success"]
@@ -768,6 +773,7 @@ async def test_get_reviews_no_filter_success(
         None,
         None,
         None,  # No reviewed filter
+        None,
         decode_json=False,
     )
     assert response["success"]

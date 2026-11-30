@@ -174,6 +174,7 @@ async def ws_get_recordings_summary(
         vol.Optional("has_clip"): bool,
         vol.Optional("has_snapshot"): bool,
         vol.Optional("favorites"): bool,
+        vol.Optional("sort"): str,
     }
 )
 @websocket_api.async_response
@@ -201,6 +202,7 @@ async def ws_get_events(
                 msg.get("has_clip"),
                 msg.get("has_snapshot"),
                 msg.get("favorites"),
+                msg.get("sort"),
                 decode_json=False,
             ),
         )
@@ -225,6 +227,7 @@ async def ws_get_events(
         vol.Optional("before"): vol.Coerce(float),
         vol.Optional("limit"): int,
         vol.Optional("reviewed"): bool,
+        vol.Optional("sort"): str,
     }
 )
 @websocket_api.async_response
@@ -250,6 +253,7 @@ async def ws_get_reviews(
                 msg.get("before"),
                 msg.get("limit"),
                 msg.get("reviewed"),
+                msg.get("sort"),
                 decode_json=False,
             ),
         )
