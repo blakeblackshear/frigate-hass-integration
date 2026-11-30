@@ -14,7 +14,7 @@ from custom_components.frigate.const import (
     SERVICE_REVIEW_SUMMARIZE,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceNotFound, ServiceValidationError
 
 from tests import (
     create_mock_frigate_client,
@@ -142,7 +142,7 @@ async def test_review_summarize_service_version_check(
     await setup_mock_frigate_config_entry(hass, client=client)
 
     # Verify service is not available (should not be registered for version < 0.17)
-    with pytest.raises(Exception, match="service_not_found"):
+    with pytest.raises(ServiceNotFound):
         await hass.services.async_call(
             "frigate",
             SERVICE_REVIEW_SUMMARIZE,
@@ -161,7 +161,7 @@ async def test_review_summarize_service_no_integration(
     # Don't set up any Frigate integration
 
     # When no integration is configured, the service won't exist
-    with pytest.raises(Exception, match="service_not_found"):
+    with pytest.raises(ServiceNotFound):
         await hass.services.async_call(
             "frigate",
             SERVICE_REVIEW_SUMMARIZE,

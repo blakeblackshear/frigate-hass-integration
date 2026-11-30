@@ -45,6 +45,7 @@ from homeassistant.components.camera import (
     StreamType,
     async_get_image,
     async_get_stream_source,
+    get_camera_from_entity_id,
 )
 from homeassistant.components.websocket_api.const import TYPE_RESULT
 from homeassistant.const import ATTR_ENTITY_ID
@@ -83,7 +84,9 @@ async def test_frigate_camera_setup(
     assert entity_state
     assert entity_state.state == "streaming"
     assert entity_state.attributes["supported_features"] == 2
-    assert entity_state.attributes["frontend_stream_type"] == StreamType.HLS
+    assert get_camera_from_entity_id(
+        hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID
+    ).camera_capabilities.frontend_stream_types == {StreamType.HLS}
 
     source = await async_get_stream_source(hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID)
     assert source
@@ -116,7 +119,9 @@ async def test_frigate_camera_setup_birdseye(
     assert entity_state
     assert entity_state.state == "streaming"
     assert entity_state.attributes["supported_features"] == 2
-    assert entity_state.attributes["frontend_stream_type"] == StreamType.HLS
+    assert get_camera_from_entity_id(
+        hass, TEST_CAMERA_BIRDSEYE_ENTITY_ID
+    ).camera_capabilities.frontend_stream_types == {StreamType.HLS}
 
     source = await async_get_stream_source(hass, TEST_CAMERA_BIRDSEYE_ENTITY_ID)
     assert source
@@ -154,7 +159,9 @@ async def test_frigate_camera_setup_webrtc(
     assert entity_state
     assert entity_state.state == "streaming"
     assert entity_state.attributes["supported_features"] == 2
-    assert entity_state.attributes["frontend_stream_type"] == StreamType.WEB_RTC
+    assert get_camera_from_entity_id(
+        hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID
+    ).camera_capabilities.frontend_stream_types == {StreamType.WEB_RTC}
 
     source = await async_get_stream_source(hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID)
     assert source
@@ -246,7 +253,9 @@ async def test_frigate_camera_setup_birdseye_webrtc(
     assert entity_state
     assert entity_state.state == "streaming"
     assert entity_state.attributes["supported_features"] == 2
-    assert entity_state.attributes["frontend_stream_type"] == StreamType.WEB_RTC
+    assert get_camera_from_entity_id(
+        hass, TEST_CAMERA_BIRDSEYE_ENTITY_ID
+    ).camera_capabilities.frontend_stream_types == {StreamType.WEB_RTC}
 
     source = await async_get_stream_source(hass, TEST_CAMERA_BIRDSEYE_ENTITY_ID)
     assert source
