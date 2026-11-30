@@ -124,6 +124,7 @@ async def test_async_get_events(
                 "before": "2",
                 "limit": "3",
                 "has_clip": "1",
+                "sort": "date_asc",
             },
         )
         return web.json_response(events_in)
@@ -142,6 +143,7 @@ async def test_async_get_events(
         before=2,
         limit=3,
         has_clip=True,
+        sort="date_asc",
     )
 
 
@@ -1031,6 +1033,7 @@ async def test_async_get_reviews_unreviewed(
                 "before": "1735100000.0",
                 "limit": "10",
                 "reviewed": "0",
+                "sort": "date_asc",
             },
         )
         return web.json_response(reviews_in)
@@ -1049,6 +1052,7 @@ async def test_async_get_reviews_unreviewed(
         before=1735100000.0,
         limit=10,
         reviewed=False,
+        sort="date_asc",
     )
 
 
@@ -1107,9 +1111,10 @@ async def test_async_get_reviews_no_filter(
     ]
 
     async def reviews_handler(request: web.Request) -> web.Response:
-        """Reviews handler - should NOT have 'reviewed' param."""
-        # Verify 'reviewed' is NOT in the query params
+        """Reviews handler - should NOT have 'reviewed' or 'sort' params."""
+        # Verify neither 'reviewed' nor 'sort' is in the query params
         assert "reviewed" not in request.query
+        assert "sort" not in request.query
         _assert_request_params(
             request,
             {

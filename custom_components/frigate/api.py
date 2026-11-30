@@ -124,6 +124,7 @@ class FrigateApiClient:
         has_clip: bool | None = None,
         has_snapshot: bool | None = None,
         favorites: bool | None = None,
+        sort: str | None = None,
         decode_json: bool = True,
     ) -> list[dict[str, Any]]:
         """Get data from the API."""
@@ -139,6 +140,7 @@ class FrigateApiClient:
             "has_snapshot": int(has_snapshot) if has_snapshot is not None else None,
             "include_thumbnails": 0,
             "favorites": int(favorites) if favorites is not None else None,
+            "sort": sort,
         }
 
         return cast(
@@ -164,6 +166,7 @@ class FrigateApiClient:
         before: float | None = None,
         limit: int | None = None,
         reviewed: bool | None = None,
+        sort: str | None = None,
         decode_json: bool = True,
     ) -> list[dict[str, Any]]:
         """Get review items from the API."""
@@ -176,6 +179,7 @@ class FrigateApiClient:
             "before": before,
             "limit": limit,
             "reviewed": int(reviewed) if reviewed is not None else None,
+            "sort": sort,
         }
 
         return cast(

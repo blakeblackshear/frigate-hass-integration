@@ -1373,6 +1373,7 @@ async def test_snapshots(hass: HomeAssistant) -> None:
         sub_labels=None,
         zones=None,
         limit=50,
+        has_clip=None,
         has_snapshot=True,
     )
 

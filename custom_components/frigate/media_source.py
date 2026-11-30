@@ -704,10 +704,7 @@ class FrigateMediaSource(MediaSource):
             )
 
         if isinstance(identifier, EventSearchIdentifier):
-            if identifier.frigate_media_type == FrigateMediaType.CLIPS:
-                media_kwargs = {"has_clip": True}
-            else:
-                media_kwargs = {"has_snapshot": True}
+            is_clips = identifier.frigate_media_type == FrigateMediaType.CLIPS
             try:
                 events = await self._get_client(identifier).async_get_events(
                     after=identifier.after,
@@ -717,7 +714,8 @@ class FrigateMediaSource(MediaSource):
                     sub_labels=None,
                     zones=[identifier.zone] if identifier.zone else None,
                     limit=10000 if identifier.name.endswith(".all") else ITEM_LIMIT,
-                    **media_kwargs,
+                    has_clip=True if is_clips else None,
+                    has_snapshot=None if is_clips else True,
                 )
             except FrigateApiClientError as exc:
                 raise MediaSourceError from exc
