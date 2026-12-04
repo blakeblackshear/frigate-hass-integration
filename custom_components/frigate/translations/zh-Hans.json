@@ -34,5 +34,11 @@
     "abort": {
       "only_advanced_options": "高级模式已禁用，且只有高级选项可用"
     }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "尚未设置 MQTT",
+      "description": "Frigate 需要通过 MQTT 集成接收 Frigate 服务器发送的事件。请设置 MQTT 集成，并连接到 Frigate 使用的同一台 MQTT 代理服务器。设置完成后，Frigate 会自动恢复。"
+    }
   }
 }
