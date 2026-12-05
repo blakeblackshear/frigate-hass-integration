@@ -41,6 +41,7 @@ from . import (
     get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
+    get_frigate_friendly_name,
     get_frigate_via_device,
     get_known_plates,
     get_object_classification_models_and_cameras,
@@ -588,6 +589,7 @@ class CameraFpsSensor(
         fps_type: str,
     ) -> None:
         """Construct a CameraFpsSensor."""
+        self._set_entity_id("sensor", cam_name, fps_type, "fps")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._cam_name = cam_name
@@ -611,7 +613,7 @@ class CameraFpsSensor(
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
@@ -664,6 +666,7 @@ class CameraSoundSensor(
         cam_name: str,
     ) -> None:
         """Construct a CameraSoundSensor."""
+        self._set_entity_id("sensor", cam_name, "sound level")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._cam_name = cam_name
@@ -686,7 +689,7 @@ class CameraSoundSensor(
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
@@ -758,6 +761,7 @@ class FrigateObjectCountSensor(FrigateMQTTEntity, SensorEntity):
                 },
             },
         )
+        self._set_entity_id("sensor", self._cam_name, self._obj_name, "count")
 
     @callback
     def _state_message_received(self, msg: ReceiveMessage) -> None:
@@ -785,7 +789,7 @@ class FrigateObjectCountSensor(FrigateMQTTEntity, SensorEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name if self._cam_name not in get_zones(self._frigate_config) else ''}",
             "manufacturer": NAME,
@@ -847,6 +851,7 @@ class FrigateActiveObjectCountSensor(FrigateMQTTEntity, SensorEntity):
                 },
             },
         )
+        self._set_entity_id("sensor", self._cam_name, self._obj_name, "active count")
 
     @callback
     def _state_message_received(self, msg: ReceiveMessage) -> None:
@@ -874,7 +879,7 @@ class FrigateActiveObjectCountSensor(FrigateMQTTEntity, SensorEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name if self._cam_name not in get_zones(self._frigate_config) else ''}",
             "manufacturer": NAME,
@@ -1000,6 +1005,7 @@ class CameraProcessCpuSensor(
         self._cam_name = cam_name
         self._process_type = process_type
         self._attr_name = f"{self._process_type} cpu usage"
+        self._set_entity_id("sensor", cam_name, process_type, "cpu usage")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._attr_entity_registry_enabled_default = False
@@ -1021,7 +1027,7 @@ class CameraProcessCpuSensor(
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
@@ -1074,6 +1080,7 @@ class FrigateRecognizedFaceSensor(FrigateMQTTEntity, SensorEntity):
         cam_name: str,
     ) -> None:
         """Construct a FrigateRecognizedFaceSensor."""
+        self._set_entity_id("sensor", cam_name, "last recognized face")
         self._cam_name = cam_name
         self._state = "Unknown"
         self._frigate_config = frigate_config
@@ -1145,7 +1152,7 @@ class FrigateRecognizedFaceSensor(FrigateMQTTEntity, SensorEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name if self._cam_name not in get_zones(self._frigate_config) else ''}",
             "manufacturer": NAME,
@@ -1178,6 +1185,7 @@ class FrigateRecognizedPlateSensor(FrigateMQTTEntity, SensorEntity):
         cam_name: str,
     ) -> None:
         """Construct a FrigateRecognizedPlateSensor."""
+        self._set_entity_id("sensor", cam_name, "last recognized plate")
         self._cam_name = cam_name
         self._state = "Unknown"
         self._frigate_config = frigate_config
@@ -1252,7 +1260,7 @@ class FrigateRecognizedPlateSensor(FrigateMQTTEntity, SensorEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name if self._cam_name not in get_zones(self._frigate_config) else ''}",
             "manufacturer": NAME,
@@ -1285,6 +1293,7 @@ class FrigateClassificationSensor(FrigateMQTTEntity, RestoreSensor):
         model_key: str,
     ) -> None:
         """Construct a FrigateClassificationSensor."""
+        self._set_entity_id("sensor", cam_name, model_key, "classification")
         self._cam_name = cam_name
         self._model_key = model_key
         self._state = "Unknown"
@@ -1348,7 +1357,7 @@ class FrigateClassificationSensor(FrigateMQTTEntity, RestoreSensor):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
@@ -1381,6 +1390,7 @@ class FrigateObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
         model_key: str,
     ) -> None:
         """Construct a FrigateObjectClassificationSensor."""
+        self._set_entity_id("sensor", cam_name, model_key, "object classification")
         self._cam_name = cam_name
         self._model_key = model_key
         self._state = "Unknown"
@@ -1465,7 +1475,7 @@ class FrigateObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
@@ -1497,6 +1507,7 @@ class FrigateReviewStatusSensor(FrigateMQTTEntity, SensorEntity):
         cam_name: str,
     ) -> None:
         """Construct a FrigateReviewStatusSensor."""
+        self._set_entity_id("sensor", cam_name, "review status")
         self._cam_name = cam_name
         self._state: str | None = None
         self._frigate_config = frigate_config
@@ -1546,7 +1557,7 @@ class FrigateReviewStatusSensor(FrigateMQTTEntity, SensorEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,

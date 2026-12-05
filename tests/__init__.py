@@ -140,6 +140,7 @@ TEST_CONFIG = {
                 "timestamp": True,
             },
             "name": "front_door",
+            "friendly_name": "Front Doorbell",
             "objects": {
                 "filters": {
                     "person": {
@@ -174,7 +175,7 @@ TEST_CONFIG = {
                 "timestamp": False,
             },
             "width": 1920,
-            "zones": {"steps": {}},
+            "zones": {"steps": {"friendly_name": "Back Steps"}},
         },
     },
     "clips": {
