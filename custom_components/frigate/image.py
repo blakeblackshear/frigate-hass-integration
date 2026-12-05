@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import datetime
 import logging
 from typing import Any
-
-from titlecase import titlecase
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
@@ -19,13 +18,13 @@ from . import (
     FrigateMQTTEntity,
     ReceiveMessage,
     get_cameras_and_objects,
-    get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
     get_frigate_friendly_name,
     get_frigate_via_device,
+    get_object_name,
 )
-from .const import ATTR_CONFIG, DOMAIN, NAME
+from .const import ATTR_CONFIG, ATTR_OBJECT_TRANSLATIONS, DOMAIN, NAME
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -36,10 +35,15 @@ async def async_setup_entry(
     """Image entry setup."""
 
     frigate_config = hass.data[DOMAIN][entry.entry_id][ATTR_CONFIG]
+    object_translations: dict[str, str] = hass.data[DOMAIN][entry.entry_id][
+        ATTR_OBJECT_TRANSLATIONS
+    ]
 
     async_add_entities(
         [
-            FrigateMqttSnapshots(hass, entry, frigate_config, cam_name, obj_name)
+            FrigateMqttSnapshots(
+                hass, entry, frigate_config, cam_name, obj_name, object_translations
+            )
             for cam_name, obj_name in get_cameras_and_objects(frigate_config, False)
         ]
     )
@@ -55,12 +59,17 @@ class FrigateMqttSnapshots(FrigateMQTTEntity, ImageEntity):
         frigate_config: dict[str, Any],
         cam_name: str,
         obj_name: str,
+        object_translations: Mapping[str, str],
     ) -> None:
         """Construct a FrigateMqttSnapshots image."""
         self._set_entity_id("image", cam_name, obj_name)
         self._frigate_config = frigate_config
         self._cam_name = cam_name
         self._obj_name = obj_name
+        self._attr_translation_key = "snapshot"
+        self._attr_translation_placeholders = {
+            "object": get_object_name(object_translations, obj_name)
+        }
         self._last_image_timestamp: datetime.datetime | None = None
         self._last_image: bytes | None = None
 
@@ -112,12 +121,6 @@ class FrigateMqttSnapshots(FrigateMQTTEntity, ImageEntity):
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        result: str = titlecase(get_friendly_name(self._obj_name))
-        return result
 
     @property
     def image_last_updated(self) -> datetime.datetime | None:
