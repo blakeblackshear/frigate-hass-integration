@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import logging
+from time import monotonic
 from typing import Any
 
 import async_timeout
+from awesomeversion import AwesomeVersion, AwesomeVersionCompareException
 from jinja2 import Template
 import voluptuous as vol
 from yarl import URL
@@ -70,7 +73,20 @@ from .const import (
 )
 from .views import get_frigate_instance_id_for_config_entry
 
+try:
+    from homeassistant.components.camera import (  # type: ignore[attr-defined,unused-ignore]
+        CameraEntityCapabilities,
+    )
+except (
+    ImportError
+):  # pragma: no cover  # Home Assistant < 2026.11 has no two-way audio.
+    CameraEntityCapabilities = None  # type: ignore[assignment,misc,unused-ignore]
+
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+
+# How long to wait before checking a go2rtc stream for two-way audio again
+# when the last check failed or go2rtc couldn't probe every source.
+TWO_WAY_AUDIO_RETRY_SECONDS = 300
 
 
 async def async_setup_entry(
@@ -166,6 +182,43 @@ def _latest_frame_query(
     if verify_frigate_version(frigate_config, "0.15"):
         return {"height": height}
     return {"h": height}
+
+
+def _two_way_audio_from_stream(stream: Any) -> bool | None:
+    """Return whether a go2rtc stream can send audio to the camera.
+
+    A producer with an "audio, sendonly" media is a backchannel, such as an
+    isapi:// or onvif:// source. The Frigate UI uses the same check for its
+    two-way talk button. Returns None when go2rtc couldn't probe every
+    source, so the answer isn't known yet.
+    """
+    if not isinstance(stream, dict) or not isinstance(
+        producers := stream.get("producers", []), list
+    ):
+        return None
+    probed = True
+    for producer in producers:
+        medias = producer.get("medias") if isinstance(producer, dict) else None
+        if not isinstance(medias, list):
+            probed = False
+            continue
+        if any(
+            isinstance(media, str) and "audio, sendonly" in media for media in medias
+        ):
+            return True
+    return False if probed else None
+
+
+def _frigate_version_at_least(stats: dict[str, Any] | None, version: str) -> bool:
+    """Return whether the Frigate server in the stats is at least a version."""
+    server_version = str(((stats or {}).get("service") or {}).get("version", ""))
+    try:
+        # Not >=, which is False for "0.14.0" and "0.14".
+        return not AwesomeVersion(server_version.split("-")[0]) < AwesomeVersion(
+            version
+        )
+    except AwesomeVersionCompareException:
+        return False
 
 
 class FrigateCamera(
@@ -605,6 +658,74 @@ class BirdseyeCamera(FrigateEntity, Camera):
 
 class FrigateCameraWebRTC(FrigateCamera):
     """A Frigate camera with WebRTC support."""
+
+    _two_way_audio_known = False
+    _two_way_audio_checked_at: float | None = None
+    _two_way_audio_task: asyncio.Task[None] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Check for two-way audio once the camera is added."""
+        await super().async_added_to_hass()
+        self._async_check_two_way_audio()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop checking for two-way audio."""
+        if self._two_way_audio_task:
+            self._two_way_audio_task.cancel()
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Retry the two-way audio check, such as once the camera is online."""
+        self._async_check_two_way_audio()
+        super()._handle_coordinator_update()
+
+    @callback
+    def _async_check_two_way_audio(self) -> None:
+        """Start a two-way audio check unless it is known, running or not due."""
+        if (
+            CameraEntityCapabilities is None
+            or self._two_way_audio_known
+            or (self._two_way_audio_task and not self._two_way_audio_task.done())
+            or (
+                self._two_way_audio_checked_at is not None
+                and monotonic() - self._two_way_audio_checked_at
+                < TWO_WAY_AUDIO_RETRY_SECONDS
+            )
+            # go2rtc can't probe a camera that is off or offline.
+            or not self._attr_is_streaming
+            or not self.available
+            # WebRTC offers use the go2rtc stream named after the camera.
+            or self._cam_name
+            not in ((self._frigate_config.get("go2rtc") or {}).get("streams") or {})
+            # Frigate 0.14 added two-way talk and the go2rtc stream API it uses.
+            or not _frigate_version_at_least(self.coordinator.data, "0.14")
+        ):
+            return
+        self._two_way_audio_checked_at = monotonic()
+        # go2rtc can take up to 35 seconds to probe, so don't block setup.
+        self._two_way_audio_task = self._config_entry.async_create_background_task(
+            self.hass,
+            self._async_update_two_way_audio(),
+            f"frigate_two_way_audio_{self._cam_name}",
+        )
+
+    async def _async_update_two_way_audio(self) -> None:
+        """Declare two-way audio when the go2rtc stream has a backchannel.
+
+        WebRTC offers go to Frigate's go2rtc, which sends talkback audio to
+        the camera itself, so the stream is the only thing to check.
+        """
+        try:
+            stream = await self._client.async_get_go2rtc_stream(self._cam_name)
+        except FrigateApiClientError:
+            return
+        if (two_way_audio := _two_way_audio_from_stream(stream)) is None:
+            return
+        self._two_way_audio_known = True
+        self._attr_camera_entity_capabilities = CameraEntityCapabilities(
+            two_way_audio=two_way_audio
+        )
 
     async def async_handle_async_webrtc_offer(
         self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage

@@ -414,6 +414,7 @@ def create_mock_frigate_client() -> AsyncMock:
     mock_client.async_get_event_summary = AsyncMock(return_value=TEST_EVENT_SUMMARY)
     mock_client.async_get_version = AsyncMock(return_value=TEST_SERVER_VERSION)
     mock_client.async_get_faces = AsyncMock(return_value=["bob", "alice"])
+    mock_client.async_get_go2rtc_stream = AsyncMock(return_value={})
     mock_client.async_get_classification_model_classes = AsyncMock(
         return_value=["delivery_person", "red_shirt"]
     )

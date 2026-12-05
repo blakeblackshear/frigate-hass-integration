@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Generator
 import copy
+from dataclasses import dataclass
 import datetime
 import logging
+from time import monotonic
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -16,6 +20,12 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.frigate import SCAN_INTERVAL
 from custom_components.frigate.api import FrigateApiClientError
+from custom_components.frigate.camera import (
+    TWO_WAY_AUDIO_RETRY_SECONDS,
+    CameraEntityCapabilities,
+    _frigate_version_at_least,
+    _two_way_audio_from_stream,
+)
 from custom_components.frigate.const import (
     ATTR_DURATION,
     ATTR_END_TIME,
@@ -42,12 +52,14 @@ from homeassistant.components.camera import (
     SERVICE_ENABLE_MOTION,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
+    Camera,
     StreamType,
     async_get_image,
     async_get_stream_source,
     get_camera_from_entity_id,
 )
 from homeassistant.components.websocket_api.const import TYPE_RESULT
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -228,6 +240,276 @@ async def test_frigate_camera_setup_webrtc(
     assert response["id"] == 6
     assert response["type"] == TYPE_RESULT
     assert response["success"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class _CameraEntityCapabilities:
+    """Stand-in for CameraEntityCapabilities on Home Assistant < 2026.11."""
+
+    two_way_audio: bool = False
+
+
+CAPABILITIES = CameraEntityCapabilities or _CameraEntityCapabilities
+BACKCHANNEL_STREAM = {
+    "producers": [
+        {"medias": ["video, recvonly, H264", "audio, recvonly, AAC"]},
+        {"medias": ["audio, sendonly, PCMA/8000, PCMU/8000"]},
+    ]
+}
+
+
+@pytest.mark.parametrize(
+    ("stream", "expected"),
+    [
+        (BACKCHANNEL_STREAM, True),
+        ({"producers": [{}, {"medias": ["audio, sendonly, PCMU/8000"]}]}, True),
+        ({"producers": [{"medias": ["audio, recvonly, AAC", 1]}]}, False),
+        ({"producers": []}, False),
+        ({}, False),
+        ({"producers": [{"url": "isapi://camera"}]}, None),
+        ({"producers": [{"medias": True}]}, None),
+        ({"producers": ["bad"]}, None),
+        ({"producers": 1}, None),
+        (None, None),
+    ],
+)
+def test_two_way_audio_from_stream(stream: Any, expected: bool | None) -> None:
+    """Test detecting a go2rtc backchannel."""
+    assert _two_way_audio_from_stream(stream) == expected
+
+
+@pytest.mark.parametrize(
+    ("stats", "expected"),
+    [
+        ({"service": {"version": "0.14.0-f0aea88"}}, True),
+        ({"service": {"version": "0.14"}}, True),
+        ({"service": {"version": "0.16.1-a1b2c3d"}}, True),
+        ({"service": {"version": "0.13.9-6476f8a"}}, False),
+        ({"service": {"version": ""}}, False),
+        ({"service": {}}, False),
+        ({"service": None}, False),
+        ({}, False),
+        (None, False),
+    ],
+)
+def test_frigate_version_at_least(stats: Any, expected: bool) -> None:
+    """Test comparing the Frigate server version from its stats."""
+    assert _frigate_version_at_least(stats, "0.14") == expected
+
+
+def _create_two_way_talk_client(
+    stream: Any = None, version: str = "0.16.1-a1b2c3d"
+) -> AsyncMock:
+    """Create a mock client for a Frigate server with two-way talk."""
+    stats: dict[str, Any] = copy.deepcopy(TEST_STATS)
+    stats["service"]["version"] = version
+    client = create_mock_frigate_client()
+    client.async_get_stats = AsyncMock(return_value=stats)
+    client.async_get_go2rtc_stream = AsyncMock(side_effect=stream)
+    return client
+
+
+@pytest.fixture(name="capabilities")
+def capabilities_fixture(request: pytest.FixtureRequest) -> Generator[Any]:
+    """Make two-way audio available, as on Home Assistant 2026.11+.
+
+    Parametrize indirectly with None to test older Home Assistant versions.
+    """
+    capabilities = getattr(request, "param", CAPABILITIES)
+    with patch(
+        "custom_components.frigate.camera.CameraEntityCapabilities", capabilities
+    ):
+        yield capabilities
+
+
+async def _setup_two_way_audio_camera(hass: HomeAssistant, client: AsyncMock) -> Camera:
+    """Set up a Frigate WebRTC camera and wait for its two-way audio check."""
+    config_entry = create_mock_frigate_config_entry(
+        hass, options={CONF_ENABLE_WEBRTC: True}
+    )
+    await setup_mock_frigate_config_entry(
+        hass, client=client, config_entry=config_entry
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return get_camera_from_entity_id(hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID)
+
+
+@pytest.mark.parametrize(
+    ("stream", "expected"),
+    [
+        (BACKCHANNEL_STREAM, True),
+        ({"producers": [{"medias": ["audio, recvonly, AAC"]}]}, False),
+    ],
+)
+@pytest.mark.parametrize("version", ["0.14.0-f0aea88", "0.16.1-a1b2c3d", "0.17"])
+@pytest.mark.usefixtures("capabilities")
+async def test_frigate_camera_webrtc_two_way_audio(
+    hass: HomeAssistant, stream: dict[str, Any], expected: bool, version: str
+) -> None:
+    """Test a WebRTC camera declares two-way audio from its go2rtc stream."""
+    client = _create_two_way_talk_client([stream], version=version)
+
+    camera = await _setup_two_way_audio_camera(hass, client)
+
+    client.async_get_go2rtc_stream.assert_called_once_with("front_door")
+    assert getattr(camera, "_attr_camera_entity_capabilities") == CAPABILITIES(
+        two_way_audio=expected
+    )
+
+    # A known answer isn't checked again.
+    with patch(
+        "custom_components.frigate.camera.monotonic",
+        return_value=monotonic() + TWO_WAY_AUDIO_RETRY_SECONDS,
+    ):
+        async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    client.async_get_go2rtc_stream.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "first_response",
+    [FrigateApiClientError, {"producers": [{"url": "isapi://camera"}]}],
+)
+@pytest.mark.usefixtures("capabilities")
+async def test_frigate_camera_webrtc_two_way_audio_retry(
+    hass: HomeAssistant, first_response: Any
+) -> None:
+    """Test the two-way audio check is retried when its answer isn't known."""
+    client = _create_two_way_talk_client([first_response, BACKCHANNEL_STREAM])
+
+    with patch(
+        "custom_components.frigate.camera.monotonic", return_value=1000.0
+    ) as mock_monotonic:
+        camera = await _setup_two_way_audio_camera(hass, client)
+        assert client.async_get_go2rtc_stream.call_count == 1
+        assert getattr(
+            camera, "_attr_camera_entity_capabilities", None
+        ) != CAPABILITIES(two_way_audio=True)
+
+        # Too soon to check again.
+        async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert client.async_get_go2rtc_stream.call_count == 1
+
+        mock_monotonic.return_value = 1000.0 + TWO_WAY_AUDIO_RETRY_SECONDS
+        async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL * 2)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert client.async_get_go2rtc_stream.call_count == 2
+    assert getattr(camera, "_attr_camera_entity_capabilities") == CAPABILITIES(
+        two_way_audio=True
+    )
+
+
+@pytest.mark.usefixtures("capabilities")
+async def test_frigate_camera_webrtc_two_way_audio_cancelled_on_remove(
+    hass: HomeAssistant,
+) -> None:
+    """Test a pending two-way audio check is cancelled when the camera goes."""
+    cancelled = asyncio.Event()
+
+    async def wait_forever(stream_name: str) -> dict[str, Any]:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    client = _create_two_way_talk_client(wait_forever)
+    config_entry = create_mock_frigate_config_entry(
+        hass, options={CONF_ENABLE_WEBRTC: True}
+    )
+
+    await setup_mock_frigate_config_entry(
+        hass, client=client, config_entry=config_entry
+    )
+    client.async_get_go2rtc_stream.assert_called_once_with("front_door")
+
+    # A running check isn't started again.
+    with patch(
+        "custom_components.frigate.camera.monotonic",
+        return_value=monotonic() + TWO_WAY_AUDIO_RETRY_SECONDS,
+    ):
+        async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+        await hass.async_block_till_done()
+    client.async_get_go2rtc_stream.assert_called_once()
+    assert not cancelled.is_set()
+
+    # Removing the camera, without unloading the integration, cancels it.
+    er.async_get(hass).async_remove(TEST_CAMERA_FRONT_DOOR_ENTITY_ID)
+    await hass.async_block_till_done()
+    assert cancelled.is_set()
+    assert config_entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.usefixtures("capabilities")
+async def test_frigate_camera_webrtc_two_way_audio_camera_off(
+    hass: HomeAssistant,
+) -> None:
+    """Test the two-way audio check waits while the camera is turned off."""
+    client = _create_two_way_talk_client([FrigateApiClientError, BACKCHANNEL_STREAM])
+    await _setup_two_way_audio_camera(hass, client)
+    async_fire_mqtt_message(hass, "frigate/front_door/enabled/state", "OFF")
+    await hass.async_block_till_done()
+
+    with patch(
+        "custom_components.frigate.camera.monotonic",
+        return_value=monotonic() + TWO_WAY_AUDIO_RETRY_SECONDS,
+    ):
+        async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        client.async_get_go2rtc_stream.assert_called_once()
+
+        async_fire_mqtt_message(hass, "frigate/front_door/enabled/state", "ON")
+        async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL * 2)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert client.async_get_go2rtc_stream.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("capabilities", "version", "streams", "camera_fps"),
+    [
+        # Home Assistant < 2026.11.
+        (None, "0.16.1-a1b2c3d", None, 4.1),
+        # Frigate < 0.14, or a version that can't be compared.
+        (CAPABILITIES, "0.13.2-6476f8a", None, 4.1),
+        (CAPABILITIES, "", None, 4.1),
+        # The live stream isn't the go2rtc stream named after the camera.
+        (CAPABILITIES, "0.16.1-a1b2c3d", {"front_door_hd": "rtsp://camera"}, 4.1),
+        # No go2rtc stream at all.
+        (CAPABILITIES, "0.16.1-a1b2c3d", {}, 4.1),
+        # The camera is offline.
+        (CAPABILITIES, "0.16.1-a1b2c3d", None, 0),
+    ],
+    indirect=["capabilities"],
+)
+async def test_frigate_camera_webrtc_two_way_audio_not_checked(
+    hass: HomeAssistant,
+    capabilities: Any,
+    version: str,
+    streams: dict[str, str] | None,
+    camera_fps: float,
+) -> None:
+    """Test the go2rtc stream isn't checked when two-way audio can't work."""
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    if streams is not None:
+        config["go2rtc"]["streams"] = streams
+        config["cameras"]["front_door"]["live"] = {
+            "streams": {name: name for name in streams}
+        }
+    client = _create_two_way_talk_client(version=version)
+    client.async_get_config = AsyncMock(return_value=config)
+    client.async_get_stats.return_value["cameras"]["front_door"][
+        "camera_fps"
+    ] = camera_fps
+
+    await _setup_two_way_audio_camera(hass, client)
+    async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    client.async_get_go2rtc_stream.assert_not_called()
 
 
 async def test_frigate_camera_setup_birdseye_webrtc(
