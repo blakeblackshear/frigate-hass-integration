@@ -228,6 +228,7 @@ async def test_active_object_count_icon(
     [
         (
             "front_door",
+            "Front Doorbell",
             {
                 TEST_SENSOR_FRONT_DOOR_PERSON_ENTITY_ID,
                 TEST_SENSOR_FRONT_DOOR_CAMERA_FPS_ENTITY_ID,
@@ -238,6 +239,7 @@ async def test_active_object_count_icon(
         ),
         (
             "steps",
+            "Back Steps",
             {
                 TEST_SENSOR_STEPS_ALL_ENTITY_ID,
                 TEST_SENSOR_STEPS_PERSON_ENTITY_ID,
@@ -249,7 +251,7 @@ async def test_per_camerazone_device_info(
     camerazone_entities: Any, hass: HomeAssistant
 ) -> None:
     """Verify switch device information."""
-    camerazone, entities = camerazone_entities
+    camerazone, device_name, entities = camerazone_entities
     config_entry = await setup_mock_frigate_config_entry(hass)
 
     device_registry = dr.async_get(hass)
@@ -262,6 +264,7 @@ async def test_per_camerazone_device_info(
         identifiers={(DOMAIN, f"{config_entry.entry_id}:{camerazone}")}
     )
     assert device
+    assert device.name == device_name
     assert device.manufacturer == NAME
     assert device.model
     assert device.model.endswith(f"/{TEST_SERVER_VERSION}")
@@ -271,6 +274,31 @@ async def test_per_camerazone_device_info(
         for entry in er.async_entries_for_device(entity_registry, device.id)
     }
     assert entities.issubset(entities_from_device)
+
+
+async def test_device_info_without_friendly_name(hass: HomeAssistant) -> None:
+    """Verify devices fall back to the internal camera/zone names."""
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    config["cameras"]["front_door"].pop("friendly_name")
+    config["cameras"]["front_door"]["zones"]["steps"].pop("friendly_name")
+
+    client = create_mock_frigate_client()
+    client.async_get_config = AsyncMock(return_value=config)
+    config_entry = await setup_mock_frigate_config_entry(hass, client=client)
+
+    device_registry = dr.async_get(hass)
+
+    camera_device = device_registry.async_get_device(
+        identifiers={(DOMAIN, f"{config_entry.entry_id}:front_door")}
+    )
+    assert camera_device
+    assert camera_device.name == "Front Door"
+
+    zone_device = device_registry.async_get_device(
+        identifiers={(DOMAIN, f"{config_entry.entry_id}:steps")}
+    )
+    assert zone_device
+    assert zone_device.name == "Steps"
 
 
 async def test_fps_sensor(hass: HomeAssistant) -> None:
@@ -312,6 +340,57 @@ async def test_fps_sensor(hass: HomeAssistant) -> None:
     entity_state = hass.states.get(TEST_SENSOR_DETECTION_FPS_ENTITY_ID)
     assert entity_state
     assert entity_state.state == "unknown"
+
+
+async def test_unknown_fps_type(hass: HomeAssistant) -> None:
+    """Verify FPS sensors for unknown types keep a plain name."""
+    stats: dict[str, Any] = copy.deepcopy(TEST_STATS)
+    stats["audio_fps"] = 1.0
+    stats["cameras"]["front_door"]["audio_fps"] = 1.0
+
+    client = create_mock_frigate_client()
+    client.async_get_stats = AsyncMock(return_value=stats)
+    await setup_mock_frigate_config_entry(hass, client=client)
+
+    entity_registry = er.async_get(hass)
+
+    registry_entry = entity_registry.async_get("sensor.frigate_audio_fps")
+    assert registry_entry
+    assert registry_entry.original_name == "audio fps"
+
+    registry_entry = entity_registry.async_get("sensor.front_door_audio_fps")
+    assert registry_entry
+    assert registry_entry.original_name == "audio fps"
+
+
+async def test_dropped_and_expected_fps_sensor(hass: HomeAssistant) -> None:
+    """Verify dropped and expected FPS sensors have translated names."""
+    stats: dict[str, Any] = copy.deepcopy(TEST_STATS)
+    stats["dropped_fps"] = 1.0
+    stats["expected_fps"] = 5.0
+    stats["cameras"]["front_door"]["dropped_fps"] = 1.0
+    stats["cameras"]["front_door"]["expected_fps"] = 5.0
+
+    client = create_mock_frigate_client()
+    client.async_get_stats = AsyncMock(return_value=stats)
+    await setup_mock_frigate_config_entry(hass, client=client)
+
+    entity_registry = er.async_get(hass)
+    for entity_id in (
+        "sensor.frigate_dropped_fps",
+        "sensor.front_door_dropped_fps",
+    ):
+        registry_entry = entity_registry.async_get(entity_id)
+        assert registry_entry
+        assert registry_entry.original_name == "Dropped FPS"
+
+    for entity_id in (
+        "sensor.frigate_expected_fps",
+        "sensor.front_door_expected_fps",
+    ):
+        registry_entry = entity_registry.async_get(entity_id)
+        assert registry_entry
+        assert registry_entry.original_name == "Expected FPS"
 
 
 async def test_coral_temp_sensor(hass: HomeAssistant) -> None:
@@ -384,6 +463,7 @@ async def test_status_sensor_success(hass: HomeAssistant) -> None:
     entity_state = hass.states.get(TEST_SENSOR_FRIGATE_STATUS_ENTITY_ID)
     assert entity_state
     assert entity_state.state == "running"
+    assert entity_state.attributes["device_class"] == "enum"
     assert entity_state.attributes["icon"] == ICON_SERVER
 
 
@@ -1001,9 +1081,12 @@ async def test_classification_sensor_attributes(hass: HomeAssistant) -> None:
 
     entity_state = hass.states.get(TEST_SENSOR_FRONT_DOOR_COLOR_CLASSIFICATION)
     assert entity_state
-    assert entity_state.name == "Front Door Color Classification"
+    assert entity_state.name == "Front Doorbell Color classification"
     assert entity_state.attributes["icon"] == "mdi:tag-text"
-    assert entity_state.attributes["friendly_name"] == "Front Door Color Classification"
+    assert (
+        entity_state.attributes["friendly_name"]
+        == "Front Doorbell Color classification"
+    )
 
 
 async def test_classification_sensor_state_restoration(hass: HomeAssistant) -> None:
@@ -1241,11 +1324,11 @@ async def test_object_classification_sensor_attributes(hass: HomeAssistant) -> N
         TEST_SENSOR_FRONT_DOOR_PERSON_CLASSIFIER_OBJECT_CLASSIFICATION
     )
     assert entity_state
-    assert entity_state.name == "Front Door Person Classifier Object Classification"
+    assert entity_state.name == "Front Doorbell Person Classifier object classification"
     assert entity_state.attributes["icon"] == "mdi:tag-text"
     assert (
         entity_state.attributes["friendly_name"]
-        == "Front Door Person Classifier Object Classification"
+        == "Front Doorbell Person Classifier object classification"
     )
 
 
@@ -1308,9 +1391,9 @@ async def test_review_status_sensor_attributes(hass: HomeAssistant) -> None:
 
     entity_state = hass.states.get(TEST_SENSOR_FRONT_DOOR_REVIEW_STATUS)
     assert entity_state
-    assert entity_state.name == "Front Door Review Status"
+    assert entity_state.name == "Front Doorbell Review status"
     assert entity_state.attributes["icon"] == "mdi:eye-check"
-    assert entity_state.attributes["friendly_name"] == "Front Door Review Status"
+    assert entity_state.attributes["friendly_name"] == "Front Doorbell Review status"
 
 
 async def test_global_face_sensor(hass: HomeAssistant) -> None:
@@ -1337,7 +1420,7 @@ async def test_global_face_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_FACE_BOB)
         assert entity_state
-        assert entity_state.state == "Front Door"
+        assert entity_state.state == "Front Doorbell"
 
         # Test face detection on different camera
         async_fire_mqtt_message(
@@ -1349,7 +1432,7 @@ async def test_global_face_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_FACE_BOB)
         assert entity_state
-        assert entity_state.state == "Steps"
+        assert entity_state.state == "Back Steps"
 
         # Test that other face is not picked up
         async_fire_mqtt_message(
@@ -1361,7 +1444,7 @@ async def test_global_face_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_FACE_BOB)
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
         # Test that other type update is not picked up
         async_fire_mqtt_message(
@@ -1373,7 +1456,7 @@ async def test_global_face_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_FACE_BOB)
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
 
 async def test_global_plate_sensor(hass: HomeAssistant) -> None:
@@ -1400,7 +1483,7 @@ async def test_global_plate_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_PLATE_ABC123)
         assert entity_state
-        assert entity_state.state == "Front Door"
+        assert entity_state.state == "Front Doorbell"
 
         # Test plate detection on different camera
         async_fire_mqtt_message(
@@ -1412,7 +1495,7 @@ async def test_global_plate_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_PLATE_ABC123)
         assert entity_state
-        assert entity_state.state == "Steps"
+        assert entity_state.state == "Back Steps"
 
         # Test that other plate is not picked up
         async_fire_mqtt_message(
@@ -1424,7 +1507,7 @@ async def test_global_plate_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_PLATE_ABC123)
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
         # Test that other type update is not picked up
         async_fire_mqtt_message(
@@ -1436,7 +1519,7 @@ async def test_global_plate_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_PLATE_ABC123)
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
 
 async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
@@ -1474,7 +1557,7 @@ async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
             TEST_SENSOR_GLOBAL_CLASSIFICATION_DELIVERY_PERSON
         )
         assert entity_state
-        assert entity_state.state == "Front Door"
+        assert entity_state.state == "Front Doorbell"
 
         # Test classification detection on different camera
         async_fire_mqtt_message(
@@ -1495,7 +1578,7 @@ async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
             TEST_SENSOR_GLOBAL_CLASSIFICATION_DELIVERY_PERSON
         )
         assert entity_state
-        assert entity_state.state == "Steps"
+        assert entity_state.state == "Back Steps"
 
         # Test that other classification is not picked up
         async_fire_mqtt_message(
@@ -1516,7 +1599,7 @@ async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
             TEST_SENSOR_GLOBAL_CLASSIFICATION_DELIVERY_PERSON
         )
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
         # Test that other model update is not picked up
         async_fire_mqtt_message(
@@ -1537,7 +1620,7 @@ async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
             TEST_SENSOR_GLOBAL_CLASSIFICATION_DELIVERY_PERSON
         )
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
         # Test that other type update is not picked up
         async_fire_mqtt_message(
@@ -1558,7 +1641,7 @@ async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
             TEST_SENSOR_GLOBAL_CLASSIFICATION_DELIVERY_PERSON
         )
         assert entity_state
-        assert entity_state.state == "Steps"  # Should still be Steps
+        assert entity_state.state == "Back Steps"  # Should still be Back Steps
 
         # Test with attribute instead of sub_label
         async_fire_mqtt_message(
@@ -1577,7 +1660,7 @@ async def test_global_object_classification_sensor(hass: HomeAssistant) -> None:
 
         entity_state = hass.states.get(TEST_SENSOR_GLOBAL_CLASSIFICATION_RED_SHIRT)
         assert entity_state
-        assert entity_state.state == "Front Door"
+        assert entity_state.state == "Front Doorbell"
 
 
 async def test_global_face_sensor_api_error(hass: HomeAssistant) -> None:

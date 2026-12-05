@@ -584,6 +584,7 @@ async def test_camera_device_info(hass: HomeAssistant) -> None:
         identifiers={(DOMAIN, f"{config_entry.entry_id}:front_door")}
     )
     assert device
+    assert device.name == "Front Doorbell"
     assert device.manufacturer == NAME
     assert device.model
     assert device.model.endswith(f"/{TEST_SERVER_VERSION}")

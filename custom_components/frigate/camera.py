@@ -35,9 +35,9 @@ from . import (
     FrigateMQTTEntity,
     ReceiveMessage,
     decode_if_necessary,
-    get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
+    get_frigate_friendly_name,
     get_frigate_via_device,
     verify_frigate_version,
 )
@@ -187,6 +187,7 @@ class FrigateCamera(
         camera_config: dict[str, Any],
     ) -> None:
         """Initialize a Frigate camera."""
+        self._set_entity_id("camera", cam_name)
         self._client = frigate_client
         self._client_id = frigate_client_id
         self._frigate_config = frigate_config
@@ -364,7 +365,7 @@ class FrigateCamera(
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._url}/#{self._cam_name}",
             "manufacturer": NAME,
