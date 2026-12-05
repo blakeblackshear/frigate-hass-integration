@@ -7,10 +7,12 @@ https://github.com/blakeblackshear/frigate-hass-integration
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import datetime
 from datetime import timedelta
+import json
 import logging
+from pathlib import Path
 import re
 from typing import Any, Final, cast
 
@@ -60,6 +62,7 @@ from .const import (
     ATTR_END_TIME,
     ATTR_LLM_UNREGISTER,
     ATTR_MODEL,
+    ATTR_OBJECT_TRANSLATIONS,
     ATTR_START_TIME,
     ATTR_WS_EVENT_PROXY,
     ATTR_WS_REVIEW_PROXY,
@@ -164,6 +167,54 @@ def get_frigate_friendly_name(frigate_config: dict[str, Any], name: str) -> str:
         return friendly_name.strip()
 
     return get_friendly_name(name)
+
+
+OBJECT_TRANSLATIONS_DIR: Final = Path(__file__).parent / "translations" / "objects"
+
+
+def get_object_name(object_translations: Mapping[str, str], object_name: str) -> str:
+    """Get the display name of a tracked object."""
+    return object_translations.get(object_name) or get_friendly_name(object_name)
+
+
+def _load_object_translations(language: str) -> dict[str, str]:
+    """Load the translations of tracked object names for a language.
+
+    Frigate's objects are configurable, so their display names cannot be
+    translated with Home Assistant's translation system. They are stored in
+    separate translation files instead. This runs in the executor and falls back
+    to the base language (e.g. `zh` for `zh-Hans`) and finally to English.
+    """
+    translations: dict[str, str] = {}
+
+    languages = [language]
+    if "-" in language:
+        languages.append(language.split("-", maxsplit=1)[0])
+    if "en" not in languages:
+        languages.append("en")
+
+    for language_code in languages:
+        path = OBJECT_TRANSLATIONS_DIR / f"{language_code}.json"
+        if not path.is_file():
+            continue
+
+        try:
+            with path.open(encoding="utf-8") as translation_file:
+                data = json.load(translation_file)
+        except (OSError, json.JSONDecodeError):
+            _LOGGER.warning(
+                "Unable to load object translations for '%s'", language_code
+            )
+            continue
+
+        if not isinstance(data, dict):
+            continue
+
+        for object_name, translated_name in data.items():
+            if isinstance(translated_name, str):
+                translations.setdefault(object_name, translated_name)
+
+    return translations
 
 
 def get_cameras(config: dict[str, Any]) -> set[str]:
@@ -415,11 +466,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ws_review_proxy = WSReviewProxy(hass, config["mqtt"]["topic_prefix"])
     entry.async_on_unload(lambda: ws_review_proxy.unsubscribe_all(hass))
 
+    object_translations = await hass.async_add_executor_job(
+        _load_object_translations, hass.config.language
+    )
+
     hass.data[DOMAIN][entry.entry_id] = {
         ATTR_COORDINATOR: coordinator,
         ATTR_CLIENT: client,
         ATTR_CONFIG: config,
         ATTR_MODEL: model,
+        ATTR_OBJECT_TRANSLATIONS: object_translations,
         ATTR_WS_EVENT_PROXY: ws_event_proxy,
         ATTR_WS_REVIEW_PROXY: ws_review_proxy,
     }
