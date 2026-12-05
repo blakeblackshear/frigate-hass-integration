@@ -14,6 +14,7 @@ from custom_components.frigate import (
     get_camera_model_config,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
+    get_frigate_friendly_name,
     get_frigate_via_device,
 )
 from custom_components.frigate.api import FrigateApiClientError
@@ -103,6 +104,35 @@ async def test_get_frigate_via_device_id_missing_parent(
 
     with patch.dict(DeviceInfo.__annotations__, {"via_device_id": str}):
         assert get_frigate_via_device(hass, config_entry) == {}
+
+
+def test_get_frigate_friendly_name() -> None:
+    """Test resolving the display name of cameras and zones."""
+    config: dict[str, Any] = {
+        "cameras": {
+            "front_door": {
+                "friendly_name": "Front Doorbell",
+                "zones": {"steps": {"friendly_name": "Back Steps"}},
+            },
+            "driveway": {},
+        }
+    }
+
+    # A configured friendly name takes precedence over the internal name.
+    assert get_frigate_friendly_name(config, "front_door") == "Front Doorbell"
+    assert get_frigate_friendly_name(config, "steps") == "Back Steps"
+
+    # Fall back to a title-cased internal name when there is no friendly name.
+    assert get_frigate_friendly_name(config, "driveway") == "Driveway"
+    assert get_frigate_friendly_name(config, "steps") == "Back Steps"
+    assert get_frigate_friendly_name(config, "unknown") == "Unknown"
+    assert (
+        get_frigate_friendly_name(
+            {"cameras": {"front_door": {"friendly_name": "  "}}}, "front_door"
+        )
+        == "Front Door"
+    )
+    assert get_frigate_friendly_name({}, "front_door") == "Front Door"
 
 
 async def test_entry_unload(hass: HomeAssistant) -> None:

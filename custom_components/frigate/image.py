@@ -22,6 +22,7 @@ from . import (
     get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
+    get_frigate_friendly_name,
     get_frigate_via_device,
 )
 from .const import ATTR_CONFIG, DOMAIN, NAME
@@ -56,6 +57,7 @@ class FrigateMqttSnapshots(FrigateMQTTEntity, ImageEntity):
         obj_name: str,
     ) -> None:
         """Construct a FrigateMqttSnapshots image."""
+        self._set_entity_id("image", cam_name, obj_name)
         self._frigate_config = frigate_config
         self._cam_name = cam_name
         self._obj_name = obj_name
@@ -105,7 +107,7 @@ class FrigateMqttSnapshots(FrigateMQTTEntity, ImageEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
