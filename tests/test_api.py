@@ -199,6 +199,21 @@ async def test_async_get_config(
     assert config_in == await frigate_client.async_get_config()
 
 
+async def test_async_get_go2rtc_stream(
+    aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any
+) -> None:
+    """Test async_get_go2rtc_stream."""
+    stream_in = {"producers": [{"medias": ["audio, sendonly, PCMU/8000"]}]}
+    stream_handler = AsyncMock(return_value=web.json_response(stream_in))
+
+    server = await start_frigate_server(
+        aiohttp_server, [web.get("/api/go2rtc/streams/front_door", stream_handler)]
+    )
+
+    frigate_client = FrigateApiClient(str(server.make_url("/")), aiohttp_session)
+    assert stream_in == await frigate_client.async_get_go2rtc_stream("front_door")
+
+
 async def test_async_get_path(
     aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any
 ) -> None:
