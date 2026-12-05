@@ -1295,3 +1295,42 @@ async def test_snapshot_proxy_with_ssl_context_already_set() -> None:
 
     assert result.ssl_context is not None
     mock_get_ctx.assert_not_called()
+
+
+async def test_missing_frigate_client_warning_omits_query_string(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test the missing client warning does not log the signed URL query."""
+    from hass_web_proxy_lib import ProxiedURL, ProxyView
+
+    from custom_components.frigate.views import FrigateProxyViewMixin
+
+    class TestView(FrigateProxyViewMixin, ProxyView):
+        def _get_proxied_url_impl(
+            self, request: web.Request, **kwargs: Any
+        ) -> ProxiedURL:
+            return ProxiedURL(url="https://example.com", headers={}, query_params={})
+
+    view = object.__new__(TestView)
+    request = Mock()
+    request.app = {KEY_HASS: Mock()}
+    request.url = URL("https://ha.example/api/frigate/go2rtc/api/ws?authSig=secret-jwt")
+    request.path = "/api/frigate/go2rtc/api/ws"
+
+    with (
+        patch(
+            "custom_components.frigate.views.get_client_for_frigate_instance_id",
+            return_value=None,
+        ),
+        caplog.at_level(logging.WARNING),
+    ):
+        result = await view._get_frigate_auth_for_request(
+            request, frigate_instance_id="frigate"
+        )
+
+    assert result == {}
+    assert "No Frigate client found for request '/api/frigate/go2rtc/api/ws'" in (
+        caplog.text
+    )
+    assert "authSig" not in caplog.text
+    assert "secret-jwt" not in caplog.text
