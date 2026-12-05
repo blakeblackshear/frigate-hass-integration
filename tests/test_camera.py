@@ -8,6 +8,7 @@ import logging
 from typing import Any
 from unittest.mock import AsyncMock
 
+import aiohttp
 import pytest
 from pytest_homeassistant_custom_component.common import (
     async_fire_mqtt_message,
@@ -50,7 +51,7 @@ from homeassistant.components.camera import (
 from homeassistant.components.websocket_api.const import TYPE_RESULT
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import homeassistant.util.dt as dt_util
 
@@ -228,6 +229,202 @@ async def test_frigate_camera_setup_webrtc(
     assert response["id"] == 6
     assert response["type"] == TYPE_RESULT
     assert response["success"]
+
+
+async def test_frigate_camera_webrtc_uses_live_stream_name(
+    hass: HomeAssistant,
+    aioclient_mock: Any,
+    hass_ws_client: Any,
+) -> None:
+    """Verify WebRTC uses the resolved live.streams go2rtc name, not the camera name."""
+
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    config["go2rtc"] = {
+        "streams": {
+            "front_door_hd": ["rtsp://example.com/hd"],
+            "front_door_sd": ["rtsp://example.com/sd"],
+        }
+    }
+    config["cameras"]["front_door"]["live"] = {
+        "streams": {
+            "Main": "front_door_hd",
+            "Sub": "front_door_sd",
+        }
+    }
+    client = create_mock_frigate_client()
+    client.async_get_config = AsyncMock(return_value=config)
+    config_entry = create_mock_frigate_config_entry(
+        hass, options={CONF_ENABLE_WEBRTC: True}
+    )
+
+    await setup_mock_frigate_config_entry(
+        hass, client=client, config_entry=config_entry
+    )
+
+    ws_client = await hass_ws_client(hass)
+
+    aioclient_mock.post(
+        "http://example.com/api/go2rtc/webrtc?src=front_door_hd",
+        json={"type": "answer", "sdp": "return_hd_sdp"},
+    )
+
+    await ws_client.send_json(
+        {
+            "id": 1,
+            "type": "camera/webrtc/offer",
+            "entity_id": TEST_CAMERA_FRONT_DOOR_ENTITY_ID,
+            "offer": "send_sdp",
+        }
+    )
+
+    response = await ws_client.receive_json()
+    assert response["id"] == 1
+    assert response["type"] == TYPE_RESULT
+    assert response["success"]
+
+    response = await ws_client.receive_json()
+    assert response["event"]["type"] == "session"
+
+    response = await ws_client.receive_json()
+    assert response["event"] == {
+        "type": "answer",
+        "answer": "return_hd_sdp",
+    }
+
+
+async def test_frigate_camera_webrtc_offer_errors(
+    hass: HomeAssistant,
+    aioclient_mock: Any,
+    hass_ws_client: Any,
+) -> None:
+    """Verify non-200, non-JSON, timeout, auth, client, and invalid answer errors."""
+
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    client = create_mock_frigate_client()
+    client.async_get_config = AsyncMock(return_value=config)
+    config_entry = create_mock_frigate_config_entry(
+        hass, options={CONF_ENABLE_WEBRTC: True}
+    )
+
+    await setup_mock_frigate_config_entry(
+        hass, client=client, config_entry=config_entry
+    )
+
+    ws_client = await hass_ws_client(hass)
+
+    # Non-200 text/plain error from go2rtc surfaces as webrtc_offer_failed without
+    # exposing go2rtc's response body (which may contain camera credentials).
+    aioclient_mock.post(
+        "http://example.com/api/go2rtc/webrtc?src=front_door",
+        status=404,
+        text="stream not found: rtsp://cam?password=secret",
+        headers={"Content-Type": "text/plain; charset=utf-8"},
+    )
+    await ws_client.send_json(
+        {
+            "id": 1,
+            "type": "camera/webrtc/offer",
+            "entity_id": TEST_CAMERA_FRONT_DOOR_ENTITY_ID,
+            "offer": "send_sdp",
+        }
+    )
+    response = await ws_client.receive_json()
+    assert response["id"] == 1
+    assert response["type"] == TYPE_RESULT
+    assert response["success"]
+
+    response = await ws_client.receive_json()
+    assert response["event"]["type"] == "session"
+
+    response = await ws_client.receive_json()
+    assert response["event"]["type"] == "error"
+    assert response["event"]["code"] == "webrtc_offer_failed"
+    assert "HTTP 404" in response["event"]["message"]
+    assert "secret" not in response["event"]["message"]
+    assert "http://example.com" not in response["event"]["message"]
+
+    camera_entity = get_camera_from_entity_id(hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID)
+
+    # Timeout raises HomeAssistantError with a clear message.
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        "http://example.com/api/go2rtc/webrtc?src=front_door",
+        exc=TimeoutError(),
+    )
+    with pytest.raises(HomeAssistantError, match="timed out"):
+        await camera_entity.async_handle_async_webrtc_offer(
+            "send_sdp", "session-timeout", lambda _msg: None
+        )
+
+    # Connection error from aiohttp is wrapped in HomeAssistantError.
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        "http://example.com/api/go2rtc/webrtc?src=front_door",
+        exc=aiohttp.ClientError("connection reset"),
+    )
+    with pytest.raises(HomeAssistantError, match="connection reset"):
+        await camera_entity.async_handle_async_webrtc_offer(
+            "send_sdp", "session-1", lambda _msg: None
+        )
+
+    # 200 with a non-JSON body raises HomeAssistantError without exposing the URL.
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        "http://example.com/api/go2rtc/webrtc?src=front_door",
+        status=200,
+        text="not json",
+        headers={"Content-Type": "text/plain"},
+    )
+    with pytest.raises(HomeAssistantError, match="invalid answer") as exc_info:
+        await camera_entity.async_handle_async_webrtc_offer(
+            "send_sdp", "session-non-json", lambda _msg: None
+        )
+    assert "http://example.com" not in str(exc_info.value)
+
+    # 200 JSON missing an "sdp" string is rejected with HomeAssistantError.
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        "http://example.com/api/go2rtc/webrtc?src=front_door",
+        json={"type": "answer"},
+    )
+    with pytest.raises(HomeAssistantError, match="invalid answer"):
+        await camera_entity.async_handle_async_webrtc_offer(
+            "send_sdp", "session-2", lambda _msg: None
+        )
+
+    # Auth header failure is wrapped in HomeAssistantError.
+    client.get_auth_headers = AsyncMock(side_effect=FrigateApiClientError())
+    with pytest.raises(HomeAssistantError, match="authenticate"):
+        await camera_entity.async_handle_async_webrtc_offer(
+            "send_sdp", "session-auth", lambda _msg: None
+        )
+
+
+async def test_frigate_camera_webrtc_no_stream_configured(
+    hass: HomeAssistant,
+    aioclient_mock: Any,
+) -> None:
+    """Verify offering WebRTC when no go2rtc stream resolved raises HomeAssistantError."""
+
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    config["go2rtc"] = {"streams": {}}
+    client = create_mock_frigate_client()
+    client.async_get_config = AsyncMock(return_value=config)
+    config_entry = create_mock_frigate_config_entry(
+        hass, options={CONF_ENABLE_WEBRTC: True}
+    )
+
+    await setup_mock_frigate_config_entry(
+        hass, client=client, config_entry=config_entry
+    )
+
+    camera_entity = get_camera_from_entity_id(hass, TEST_CAMERA_FRONT_DOOR_ENTITY_ID)
+    aioclient_mock.clear_requests()
+    with pytest.raises(HomeAssistantError, match="no go2rtc stream configured"):
+        await camera_entity.async_handle_async_webrtc_offer(
+            "send_sdp", "session-none", lambda _msg: None
+        )
+    assert aioclient_mock.call_count == 0
 
 
 async def test_frigate_camera_setup_birdseye_webrtc(

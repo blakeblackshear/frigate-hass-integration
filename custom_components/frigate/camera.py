@@ -6,6 +6,7 @@ import datetime
 import logging
 from typing import Any
 
+import aiohttp
 import async_timeout
 from jinja2 import Template
 import voluptuous as vol
@@ -22,7 +23,7 @@ from homeassistant.components.mqtt import async_publish
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant, SupportsResponse, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity import DeviceInfo
@@ -603,6 +604,56 @@ class BirdseyeCamera(FrigateEntity, Camera):
         return self._stream_source
 
 
+async def _async_handle_webrtc_offer(
+    hass: HomeAssistant,
+    client: FrigateApiClient,
+    base_url: str,
+    stream_name: str,
+    offer_sdp: str,
+    send_message: WebRTCSendMessage,
+) -> None:
+    """Negotiate a WebRTC offer with Frigate's go2rtc endpoint."""
+    websession = async_get_clientsession(hass, verify_ssl=client.validate_ssl)
+    url = str(URL(base_url) / "api/go2rtc/webrtc" % {"src": stream_name})
+    payload = {"type": "offer", "sdp": offer_sdp}
+    try:
+        headers = await client.get_auth_headers()
+        async with async_timeout.timeout(30):
+            async with websession.post(url, json=payload, headers=headers) as resp:
+                if resp.status != 200:
+                    detail = (await resp.text()).strip()[:200]
+                    _LOGGER.debug(
+                        "WebRTC offer for %s failed (HTTP %s): %s",
+                        stream_name,
+                        resp.status,
+                        detail,
+                    )
+                    raise HomeAssistantError(
+                        f"WebRTC offer for {stream_name} failed (HTTP {resp.status})"
+                    )
+                answer = await resp.json(content_type=None)
+    except TimeoutError as err:
+        raise HomeAssistantError(f"WebRTC offer for {stream_name} timed out") from err
+    except FrigateApiClientError as err:
+        raise HomeAssistantError(
+            f"WebRTC offer for {stream_name} failed to authenticate"
+        ) from err
+    except aiohttp.ClientError as err:
+        raise HomeAssistantError(
+            f"WebRTC offer for {stream_name} failed: {err}"
+        ) from err
+    except ValueError as err:
+        raise HomeAssistantError(
+            f"WebRTC offer for {stream_name} returned an invalid answer"
+        ) from err
+
+    if not isinstance(answer, dict) or not isinstance(answer.get("sdp"), str):
+        raise HomeAssistantError(
+            f"WebRTC offer for {stream_name} returned an invalid answer"
+        )
+    send_message(WebRTCAnswer(answer["sdp"]))
+
+
 class FrigateCameraWebRTC(FrigateCamera):
     """A Frigate camera with WebRTC support."""
 
@@ -610,15 +661,18 @@ class FrigateCameraWebRTC(FrigateCamera):
         self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage
     ) -> None:
         """Handle the WebRTC offer and return an answer."""
-        websession = async_get_clientsession(
-            self.hass, verify_ssl=self._client.validate_ssl
+        if not self._stream_name:
+            raise HomeAssistantError(
+                f"Camera {self._cam_name} has no go2rtc stream configured"
+            )
+        await _async_handle_webrtc_offer(
+            self.hass,
+            self._client,
+            self._url,
+            self._stream_name,
+            offer_sdp,
+            send_message,
         )
-        url = f"{self._url}/api/go2rtc/webrtc?src={self._cam_name}"
-        payload = {"type": "offer", "sdp": offer_sdp}
-        headers = await self._client.get_auth_headers()
-        async with websession.post(url, json=payload, headers=headers) as resp:
-            answer = await resp.json()
-            send_message(WebRTCAnswer(answer["sdp"]))
 
     async def async_on_webrtc_candidate(self, session_id: str, candidate: Any) -> None:
         """Ignore WebRTC candidates for Frigate cameras."""
@@ -632,15 +686,14 @@ class BirdseyeCameraWebRTC(BirdseyeCamera):
         self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage
     ) -> None:
         """Handle the WebRTC offer and return an answer."""
-        websession = async_get_clientsession(
-            self.hass, verify_ssl=self._client.validate_ssl
+        await _async_handle_webrtc_offer(
+            self.hass,
+            self._client,
+            self._url,
+            self._cam_name,
+            offer_sdp,
+            send_message,
         )
-        url = f"{self._url}/api/go2rtc/webrtc?src={self._cam_name}"
-        payload = {"type": "offer", "sdp": offer_sdp}
-        headers = await self._client.get_auth_headers()
-        async with websession.post(url, json=payload, headers=headers) as resp:
-            answer = await resp.json()
-            send_message(WebRTCAnswer(answer["sdp"]))
 
     async def async_on_webrtc_candidate(self, session_id: str, candidate: Any) -> None:
         """Ignore WebRTC candidates for Frigate cameras."""
