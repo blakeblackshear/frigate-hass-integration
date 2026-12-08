@@ -197,7 +197,7 @@ class FrigateProxyViewMixin:
                 client = get_client_for_config_entry(hass, config_entry)
 
         if client is None:
-            _LOGGER.warning("No Frigate client found for request '%s'. ", request.url)
+            _LOGGER.warning("No Frigate client found for request '%s'. ", request.path)
             return {}
         return await client.get_auth_headers()
 
