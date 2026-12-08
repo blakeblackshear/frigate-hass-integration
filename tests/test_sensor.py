@@ -228,6 +228,7 @@ async def test_active_object_count_icon(
     [
         (
             "front_door",
+            "Front Doorbell",
             {
                 TEST_SENSOR_FRONT_DOOR_PERSON_ENTITY_ID,
                 TEST_SENSOR_FRONT_DOOR_CAMERA_FPS_ENTITY_ID,
@@ -238,6 +239,7 @@ async def test_active_object_count_icon(
         ),
         (
             "steps",
+            "Back Steps",
             {
                 TEST_SENSOR_STEPS_ALL_ENTITY_ID,
                 TEST_SENSOR_STEPS_PERSON_ENTITY_ID,
@@ -249,7 +251,7 @@ async def test_per_camerazone_device_info(
     camerazone_entities: Any, hass: HomeAssistant
 ) -> None:
     """Verify switch device information."""
-    camerazone, entities = camerazone_entities
+    camerazone, device_name, entities = camerazone_entities
     config_entry = await setup_mock_frigate_config_entry(hass)
 
     device_registry = dr.async_get(hass)
@@ -262,6 +264,7 @@ async def test_per_camerazone_device_info(
         identifiers={(DOMAIN, f"{config_entry.entry_id}:{camerazone}")}
     )
     assert device
+    assert device.name == device_name
     assert device.manufacturer == NAME
     assert device.model
     assert device.model.endswith(f"/{TEST_SERVER_VERSION}")
@@ -271,6 +274,31 @@ async def test_per_camerazone_device_info(
         for entry in er.async_entries_for_device(entity_registry, device.id)
     }
     assert entities.issubset(entities_from_device)
+
+
+async def test_device_info_without_friendly_name(hass: HomeAssistant) -> None:
+    """Verify devices fall back to the internal camera/zone names."""
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    config["cameras"]["front_door"].pop("friendly_name")
+    config["cameras"]["front_door"]["zones"]["steps"].pop("friendly_name")
+
+    client = create_mock_frigate_client()
+    client.async_get_config = AsyncMock(return_value=config)
+    config_entry = await setup_mock_frigate_config_entry(hass, client=client)
+
+    device_registry = dr.async_get(hass)
+
+    camera_device = device_registry.async_get_device(
+        identifiers={(DOMAIN, f"{config_entry.entry_id}:front_door")}
+    )
+    assert camera_device
+    assert camera_device.name == "Front Door"
+
+    zone_device = device_registry.async_get_device(
+        identifiers={(DOMAIN, f"{config_entry.entry_id}:steps")}
+    )
+    assert zone_device
+    assert zone_device.name == "Steps"
 
 
 async def test_fps_sensor(hass: HomeAssistant) -> None:
@@ -1001,9 +1029,12 @@ async def test_classification_sensor_attributes(hass: HomeAssistant) -> None:
 
     entity_state = hass.states.get(TEST_SENSOR_FRONT_DOOR_COLOR_CLASSIFICATION)
     assert entity_state
-    assert entity_state.name == "Front Door Color Classification"
+    assert entity_state.name == "Front Doorbell Color Classification"
     assert entity_state.attributes["icon"] == "mdi:tag-text"
-    assert entity_state.attributes["friendly_name"] == "Front Door Color Classification"
+    assert (
+        entity_state.attributes["friendly_name"]
+        == "Front Doorbell Color Classification"
+    )
 
 
 async def test_classification_sensor_state_restoration(hass: HomeAssistant) -> None:
@@ -1241,11 +1272,11 @@ async def test_object_classification_sensor_attributes(hass: HomeAssistant) -> N
         TEST_SENSOR_FRONT_DOOR_PERSON_CLASSIFIER_OBJECT_CLASSIFICATION
     )
     assert entity_state
-    assert entity_state.name == "Front Door Person Classifier Object Classification"
+    assert entity_state.name == "Front Doorbell Person Classifier Object Classification"
     assert entity_state.attributes["icon"] == "mdi:tag-text"
     assert (
         entity_state.attributes["friendly_name"]
-        == "Front Door Person Classifier Object Classification"
+        == "Front Doorbell Person Classifier Object Classification"
     )
 
 
@@ -1308,9 +1339,9 @@ async def test_review_status_sensor_attributes(hass: HomeAssistant) -> None:
 
     entity_state = hass.states.get(TEST_SENSOR_FRONT_DOOR_REVIEW_STATUS)
     assert entity_state
-    assert entity_state.name == "Front Door Review Status"
+    assert entity_state.name == "Front Doorbell Review Status"
     assert entity_state.attributes["icon"] == "mdi:eye-check"
-    assert entity_state.attributes["friendly_name"] == "Front Door Review Status"
+    assert entity_state.attributes["friendly_name"] == "Front Doorbell Review Status"
 
 
 async def test_global_face_sensor(hass: HomeAssistant) -> None:

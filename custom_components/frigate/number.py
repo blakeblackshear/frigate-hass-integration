@@ -18,9 +18,9 @@ from . import (
     FrigateMQTTEntity,
     ReceiveMessage,
     get_cameras,
-    get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
+    get_frigate_friendly_name,
     get_frigate_via_device,
 )
 from .const import (
@@ -76,6 +76,7 @@ class FrigateMotionContourArea(FrigateMQTTEntity, NumberEntity):
         default_enabled: bool,
     ) -> None:
         """Construct a FrigateNumber."""
+        self._set_entity_id("number", cam_name, "contour area")
         self._frigate_config = frigate_config
         self._cam_name = cam_name
         self._attr_native_value = float(
@@ -130,7 +131,7 @@ class FrigateMotionContourArea(FrigateMQTTEntity, NumberEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
@@ -169,6 +170,7 @@ class FrigateMotionThreshold(FrigateMQTTEntity, NumberEntity):
         default_enabled: bool,
     ) -> None:
         """Construct a FrigateMotionThreshold."""
+        self._set_entity_id("number", cam_name, "threshold")
         self._frigate_config = frigate_config
         self._cam_name = cam_name
         self._attr_native_value = float(
@@ -223,7 +225,7 @@ class FrigateMotionThreshold(FrigateMQTTEntity, NumberEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,

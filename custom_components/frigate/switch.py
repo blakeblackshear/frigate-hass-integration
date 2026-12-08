@@ -22,6 +22,7 @@ from . import (
     get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
+    get_frigate_friendly_name,
     get_frigate_via_device,
     verify_frigate_version,
 )
@@ -141,6 +142,7 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
             f"/{self._cam_name}/{self._switch_name}/set"
         )
         self._descriptive_name = descriptive_name if descriptive_name else switch_name
+        self._set_entity_id("switch", self._cam_name, self._descriptive_name)
 
         self._attr_entity_registry_enabled_default = default_enabled
         self._icon = get_icon_from_switch(self._switch_name)
@@ -182,7 +184,7 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
                 get_frigate_device_identifier(self._config_entry, self._cam_name)
             },
             **get_frigate_via_device(self.hass, self._config_entry),
-            "name": get_friendly_name(self._cam_name),
+            "name": get_frigate_friendly_name(self.frigate_config, self._cam_name),
             "model": self._get_model(),
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,

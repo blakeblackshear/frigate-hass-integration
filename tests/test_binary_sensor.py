@@ -144,15 +144,19 @@ async def test_binary_sensor_api_call_failed(hass: HomeAssistant) -> None:
 @pytest.mark.parametrize(
     "camerazone_entity",
     [
-        ("front_door", TEST_BINARY_SENSOR_FRONT_DOOR_PERSON_OCCUPANCY_ENTITY_ID),
-        ("steps", TEST_BINARY_SENSOR_STEPS_PERSON_OCCUPANCY_ENTITY_ID),
+        (
+            "front_door",
+            "Front Doorbell",
+            TEST_BINARY_SENSOR_FRONT_DOOR_PERSON_OCCUPANCY_ENTITY_ID,
+        ),
+        ("steps", "Back Steps", TEST_BINARY_SENSOR_STEPS_PERSON_OCCUPANCY_ENTITY_ID),
     ],
 )
 async def test_binary_sensor_device_info(
     camerazone_entity: Any, hass: HomeAssistant
 ) -> None:
     """Verify switch device information."""
-    camerazone, entity = camerazone_entity
+    camerazone, device_name, entity = camerazone_entity
     config_entry = await setup_mock_frigate_config_entry(hass)
 
     device_registry = dr.async_get(hass)
@@ -162,6 +166,7 @@ async def test_binary_sensor_device_info(
         identifiers={(DOMAIN, f"{config_entry.entry_id}:{camerazone}")}
     )
     assert device
+    assert device.name == device_name
     assert device.manufacturer == NAME
     assert device.model
     assert device.model.endswith(f"/{TEST_SERVER_VERSION}")

@@ -142,6 +142,30 @@ def get_friendly_name(name: str) -> str:
     return result
 
 
+def get_frigate_friendly_name(frigate_config: dict[str, Any], name: str) -> str:
+    """Get the display name for a Frigate camera or zone.
+
+    Frigate lets cameras and zones configure a `friendly_name`, which should be
+    used for display purposes instead of the internal name. Falls back to a
+    title-cased version of the internal name.
+    """
+    cameras: dict[str, Any] = frigate_config.get("cameras", {})
+
+    device_config: dict[str, Any] | None = cameras.get(name)
+    if device_config is None:
+        for camera_config in cameras.values():
+            zones: dict[str, Any] = camera_config.get("zones", {})
+            if name in zones:
+                device_config = zones[name]
+                break
+
+    friendly_name = (device_config or {}).get("friendly_name")
+    if isinstance(friendly_name, str) and friendly_name.strip():
+        return friendly_name.strip()
+
+    return get_friendly_name(name)
+
+
 def get_cameras(config: dict[str, Any]) -> set[str]:
     """Get cameras."""
     cameras = set()
@@ -483,7 +507,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             and valid_entity_id(new_id)
             and not entity_registry.async_get(new_id)
         ):
-            new_name = titlecase(f"{get_friendly_name(cam_name)} {obj_name} Count")
+            new_name = titlecase(
+                f"{get_frigate_friendly_name(config, cam_name)} {obj_name} Count"
+            )
             entity_registry.async_update_entity(
                 entity_id=entity_id,
                 new_entity_id=new_id,
@@ -730,6 +756,23 @@ class FrigateEntity(Entity):
 
         self._config_entry = config_entry
         self._available = True
+
+    def _set_entity_id(self, platform: str, *parts: str) -> None:
+        """Set the entity ID from the raw Frigate names.
+
+        Entity names can be friendly or translated for display purposes, but an
+        entity ID is part of the interface. Deriving it explicitly from the raw
+        Frigate names keeps it stable when the display name changes.
+        """
+        self.entity_id = f"{platform}.{slugify(' '.join(parts))}"
+
+    @property
+    def frigate_config(self) -> dict[str, Any]:
+        """Return the config of the Frigate instance this entity belongs to."""
+        return cast(
+            dict[str, Any],
+            self.hass.data[DOMAIN][self._config_entry.entry_id][ATTR_CONFIG],
+        )
 
     @property
     def available(self) -> bool:
