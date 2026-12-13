@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import datetime
 from datetime import timedelta
+import functools
 import logging
 import re
 from typing import Any, Final, cast
@@ -136,6 +137,7 @@ def get_frigate_entity_unique_id(
     return f"{config_entry_id}:{type_name}:{name}"
 
 
+@functools.lru_cache(maxsize=1024)
 def get_friendly_name(name: str) -> str:
     """Get a friendly version of a name."""
     result: str = titlecase(name.replace("_", " "))
