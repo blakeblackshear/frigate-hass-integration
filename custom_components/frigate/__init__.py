@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import datetime
-import functools
 from datetime import timedelta
+import functools
 import logging
 import re
 from typing import Any, Final, cast
