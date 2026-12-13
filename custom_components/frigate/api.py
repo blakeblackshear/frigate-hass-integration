@@ -17,6 +17,8 @@ from homeassistant.auth import jwt_wrapper
 
 TIMEOUT = 10
 REVIEW_SUMMARIZE_TIMEOUT = 60
+# Frigate waits up to 35 seconds for go2rtc to probe every stream source.
+GO2RTC_STREAM_TIMEOUT = 40
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -242,6 +244,17 @@ class FrigateApiClient:
         return cast(
             dict[str, Any],
             await self.api_wrapper("get", str(URL(self._host) / "api/config")),
+        )
+
+    async def async_get_go2rtc_stream(self, stream_name: str) -> dict[str, Any]:
+        """Get a go2rtc stream, including the media of each producer."""
+        return cast(
+            dict[str, Any],
+            await self.api_wrapper(
+                "get",
+                str(URL(self._host) / "api/go2rtc/streams" / stream_name),
+                timeout=GO2RTC_STREAM_TIMEOUT,
+            ),
         )
 
     async def async_get_faces(self) -> list[str]:
