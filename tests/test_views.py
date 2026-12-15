@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import namedtuple
 import copy
 from datetime import datetime, timedelta, timezone
@@ -12,6 +13,7 @@ import time
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
+import aiohttp
 from aiohttp import web
 from hass_web_proxy_lib.tests.utils import response_handler, ws_response_handler
 import jwt
@@ -583,6 +585,54 @@ async def test_notifications_proxy_view_clip(
         "/api/frigate/notifications/event_id/camera/clip.mp4"
     )
     assert resp.status == HTTPStatus.OK
+
+
+async def test_notifications_proxy_view_clip_outlasts_default_total_timeout(
+    hass: HomeAssistant,
+    aiohttp_server: Any,
+    hass_client_no_auth: Any,
+) -> None:
+    """A clip that takes longer than aiohttp's total timeout is proxied whole.
+
+    Long clips over a slow link take minutes to download, longer than the
+    default total timeout of a Home Assistant client session.
+    """
+    chunk = b"x" * 1024
+    chunk_count = 8
+
+    async def slow_clip_handler(request: web.Request) -> web.StreamResponse:
+        response = web.StreamResponse()
+        await response.prepare(request)
+        for _ in range(chunk_count):
+            await response.write(chunk)
+            await asyncio.sleep(0.1)
+        await response.write_eof()
+        return response
+
+    server = await start_frigate_server(
+        aiohttp_server,
+        [web.get("/api/events/event_id/clip.mp4", slow_clip_handler)],
+    )
+    client = create_mock_frigate_client()
+    client.get_auth_headers = AsyncMock(return_value={})
+    with patch(
+        "aiohttp.client.DEFAULT_TIMEOUT",
+        aiohttp.ClientTimeout(total=0.3, sock_connect=30),
+    ):
+        await setup_mock_frigate_config_entry(
+            hass,
+            config_entry=create_mock_frigate_config_entry(
+                hass, data={CONF_URL: str(server.make_url("/"))}
+            ),
+            client=client,
+        )
+
+    unauthenticated_hass_client = await hass_client_no_auth()
+    resp = await unauthenticated_hass_client.get(
+        "/api/frigate/notifications/event_id/camera/clip.mp4"
+    )
+    assert resp.status == HTTPStatus.OK
+    assert len(await resp.read()) == len(chunk) * chunk_count
 
 
 async def test_notifications_proxy_other(
