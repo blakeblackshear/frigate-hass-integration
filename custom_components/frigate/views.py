@@ -9,6 +9,7 @@ import logging
 import os
 from typing import Any, Optional, cast
 
+import aiohttp
 from aiohttp import web
 from hass_web_proxy_lib import (
     HASSWebProxyLibForbiddenRequestError,
@@ -38,10 +39,15 @@ from homeassistant.components.http.const import KEY_HASS
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.util.ssl import get_default_no_verify_context
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+
+PROXY_SOCK_CONNECT_TIMEOUT = 30
+# Frigate assembles an export clip before sending its first byte, which can
+# take minutes for a long clip.
+PROXY_SOCK_READ_TIMEOUT = 300
 
 
 def get_default_config_entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -119,7 +125,17 @@ def get_frigate_instance_id_for_config_entry(
 
 def async_setup(hass: HomeAssistant) -> None:
     """Set up the views."""
-    session = async_get_clientsession(hass)
+    # Clips and recordings can take many minutes to stream over a slow link, so
+    # the proxy session has no total timeout. A stalled upstream still fails
+    # once no data arrives for PROXY_SOCK_READ_TIMEOUT seconds.
+    session = async_create_clientsession(
+        hass,
+        timeout=aiohttp.ClientTimeout(
+            total=None,
+            sock_connect=PROXY_SOCK_CONNECT_TIMEOUT,
+            sock_read=PROXY_SOCK_READ_TIMEOUT,
+        ),
+    )
     hass.http.register_view(JSMPEGProxyView(session))
     hass.http.register_view(MSEProxyView(session))
     hass.http.register_view(WebRTCProxyView(session))
