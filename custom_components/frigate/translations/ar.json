@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "عنوان URL الذي تستخدمه للوصول إلى Frigate (مثل `http://frigate:5000/`)\n\nإذا كنت تستخدم HassOS مع الإضافة، فيجب أن يكون العنوان `http://ccab4aaf-frigate:5000/`\n\nيحتاج Home Assistant إلى الوصول إلى المنفذ 5000 (API) والمنفذين 8554 و8555 (RTSP، WebRTC) للاستفادة من جميع الميزات.\n\nسيُنشئ التكامل أجهزة استشعار وكاميرات وميزات متصفح الوسائط.\n\nأجهزة الاستشعار:\n- إحصاءات لمراقبة أداء Frigate\n- أعداد الكائنات في جميع المناطق والكاميرات\n\nالكاميرات:\n- كاميرات تعرض صورة آخر كائن تم اكتشافه في كل كاميرا\n- كيانات كاميرا تدعم البث\n\nمتصفح الوسائط:\n- واجهة غنية بالصور المصغّرة لتصفح مقاطع الأحداث\n- واجهة غنية لتصفح التسجيلات المستمرة على مدار الساعة حسب الشهر واليوم والكاميرا والوقت\n\nواجهة API:\n- واجهة API للإشعارات بنقاط نهاية عامة لصور الإشعارات",
+        "data": {
+          "url": "عنوان URL",
+          "validate_ssl": "التحقق من شهادة SSL",
+          "username": "اسم المستخدم (اختياري)",
+          "password": "كلمة المرور (اختيارية)",
+          "auth_mode": "طريقة المصادقة"
+        },
+        "data_description": {
+          "auth_mode": "«تسجيل الدخول في Frigate» يستخدم تسجيل الدخول الخاص بـ Frigate باسم المستخدم وكلمة المرور. يرسل «HTTP Basic Auth» اسم المستخدم وكلمة المرور في ترويسة Basic Authorization مع كل طلب (لخوادم الوكيل العكسي التي تفرض Basic Auth أمام Frigate). يرسل «رمز Bearer» كلمة المرور في ترويسة Bearer Authorization ثابتة مع كل طلب (ويُتجاهل اسم المستخدم)، فاستخدمه مع خوادم الوكيل العكسي التي تتوقع رمزًا ثابتًا."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "تعذّر الاتصال",
+      "invalid_url": "عنوان URL غير صالح",
+      "basic_auth_missing_credentials": "تتطلب HTTP Basic Auth إدخال اسم المستخدم وكلمة المرور معًا",
+      "bearer_auth_missing_token": "تتطلب المصادقة برمز Bearer إدخال الرمز في حقل كلمة المرور"
+    },
+    "abort": {
+      "already_configured": "تمت تهيئة الجهاز بالفعل"
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "login": "تسجيل الدخول في Frigate",
+        "basic": "HTTP Basic Auth",
+        "bearer": "رمز Bearer"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "enable_webrtc": "استخدام WebRTC الأصلي في Frigate",
+          "rtsp_url_template": "قالب عنوان URL لبث RTSP (راجع التوثيق)",
+          "media_browser_enable": "تفعيل متصفح الوسائط",
+          "notification_proxy_enable": "تفعيل وكيل أحداث الإشعارات دون مصادقة",
+          "notification_proxy_expire_after_seconds": "منع الوصول إلى الإشعارات دون مصادقة بعد المدة (بالثواني، 0 = أبدًا)"
+        }
+      }
+    },
+    "abort": {
+      "only_advanced_options": "الوضع المتقدم معطّل، ولا توجد إلا خيارات متقدمة"
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "لم يتم إعداد MQTT",
+      "description": "يحتاج Frigate إلى تكامل MQTT لاستقبال الأحداث من خادم Frigate. أعِدّ تكامل MQTT ليستخدم الوسيط نفسه الذي يستخدمه Frigate، وسيستعيد Frigate عمله تلقائيًا."
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "التهيئة الأساسية"
+        }
+      }
+    }
+  }
+}
