@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Frigaterako sarbidea izateko erabiltzen duzun URLa (adib., `http://frigate:5000/`)\n\nHassOS gehigarriarekin erabiltzen baduzu, URLak `http://ccab4aaf-frigate:5000/` izan behar du\n\nHome Assistantek 5000 atakarako (API) eta 8554/8555 atakarako (RTSP, WebRTC) sarbidea behar du eginbide guztiak erabiltzeko.\n\nIntegrazioak sentsoreak, kamerak eta multimedia-arakatzailearen funtzionalitatea konfiguratuko ditu.\n\nSentsoreak:\n- Frigateren errendimendua gainbegiratzeko estatistikak\n- Zona eta kamera guztietako objektu-zenbaketak\n\nKamerak:\n- Kamera bakoitzean detektatutako azken objektuaren irudia duten kamerak\n- Igorpenerako euskarria duten kamera-entitateak\n\nMultimedia-arakatzailea:\n- Gertaeren klipak arakatzeko interfaze aberatsa, miniaturekin\n- 24/7 grabazioak hilabetearen, egunaren, kameraren eta orduaren arabera arakatzeko interfaze aberatsa\n\nAPI:\n- Jakinarazpenen APIa, jakinarazpenetako irudietarako amaiera-puntu publikoekin",
+        "data": {
+          "url": "URLa",
+          "validate_ssl": "Balioztatu SSLa",
+          "username": "Erabiltzaile-izena (aukerakoa)",
+          "password": "Pasahitza (aukerakoa)",
+          "auth_mode": "Autentifikazio modua"
+        },
+        "data_description": {
+          "auth_mode": "'Frigateren saio-hasiera' aukerak Frigateren berezko saio-hasiera erabiltzen du, erabiltzaile-izenarekin eta pasahitzarekin. 'HTTP Basic Auth' aukerak erabiltzaile-izena eta pasahitza igortzen ditu Basic Authorization goiburu gisa eskaera bakoitzean (Frigateren aurrean Basic Auth eskatzen duten alderantzizko proxyetarako). 'Bearer token' aukerak pasahitza igortzen du Bearer Authorization goiburu estatiko gisa eskaera bakoitzean (erabiltzaile-izenari ez zaio jaramonik egiten); erabili hau token estatiko bat espero duten alderantzizko proxyekin."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Ezin izan da konektatu",
+      "invalid_url": "URL baliogabea",
+      "basic_auth_missing_credentials": "HTTP Basic Auth erabiltzeko, erabiltzaile-izena eta pasahitza behar dira",
+      "bearer_auth_missing_token": "Bearer token bidezko autentifikazioan, tokena pasahitzaren eremuan idatzi behar da"
+    },
+    "abort": {
+      "already_configured": "Gailua dagoeneko konfiguratuta dago"
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "login": "Frigateren saio-hasiera",
+        "basic": "HTTP Basic Auth",
+        "bearer": "Bearer token"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "enable_webrtc": "Erabili Frigateren berezko WebRTC euskarria",
+          "rtsp_url_template": "RTSP URL txantiloia (ikus dokumentazioa)",
+          "media_browser_enable": "Gaitu multimedia-arakatzailea",
+          "notification_proxy_enable": "Gaitu autentifikaziorik gabeko jakinarazpen-gertaeren proxya",
+          "notification_proxy_expire_after_seconds": "Ukatu autentifikaziorik gabeko jakinarazpenetarako sarbidea segundo hauen ondoren (0=inoiz ez)"
+        }
+      }
+    },
+    "abort": {
+      "only_advanced_options": "Modu aurreratua desgaituta dago, eta aukera aurreratuak baino ez daude"
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "MQTT ez dago konfiguratuta",
+      "description": "Frigatek MQTT integrazioa behar du Frigate zerbitzariaren gertaerak jasotzeko. Konfiguratu MQTT Frigatek erabiltzen duen broker berarekin. Frigate bere kabuz berreskuratuko da."
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "Oinarrizko konfigurazioa"
+        }
+      }
+    }
+  }
+}
