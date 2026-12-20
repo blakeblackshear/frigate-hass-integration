@@ -57,8 +57,174 @@
     }
   },
   "entity": {
+    "sensor": {
+      "camera_fps": {
+        "name": "Camera FPS"
+      },
+      "detection_fps": {
+        "name": "Detection FPS"
+      },
+      "process_fps": {
+        "name": "Process FPS"
+      },
+      "skipped_fps": {
+        "name": "Skipped FPS"
+      },
+      "dropped_fps": {
+        "name": "Dropped FPS"
+      },
+      "expected_fps": {
+        "name": "Expected FPS"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "starting": "Starting",
+          "running": "Running",
+          "error": "Error"
+        }
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "detector_speed": {
+        "name": "{detector} inference speed"
+      },
+      "gpu_load": {
+        "name": "{gpu} GPU load"
+      },
+      "sound_level": {
+        "name": "Sound level"
+      },
+      "object_count": {
+        "name": "{object} count"
+      },
+      "active_object_count": {
+        "name": "{object} active count"
+      },
+      "temperature": {
+        "name": "{device} temperature"
+      },
+      "capture_cpu_usage": {
+        "name": "Capture CPU usage"
+      },
+      "detect_cpu_usage": {
+        "name": "Detect CPU usage"
+      },
+      "ffmpeg_cpu_usage": {
+        "name": "FFmpeg CPU usage"
+      },
+      "recognized_face": {
+        "name": "Last recognized face"
+      },
+      "recognized_plate": {
+        "name": "Last recognized plate"
+      },
+      "classification": {
+        "name": "{model} classification"
+      },
+      "object_classification": {
+        "name": "{model} object classification"
+      },
+      "review_status": {
+        "name": "Review status"
+      },
+      "global_face": {
+        "name": "{face} last camera"
+      },
+      "global_plate": {
+        "name": "{plate} last camera"
+      },
+      "global_object_classification": {
+        "name": "{class} last camera"
+      }
+    },
+    "binary_sensor": {
+      "occupancy": {
+        "name": "{object} occupancy",
+        "state": {
+          "on": "Detected",
+          "off": "Clear"
+        }
+      },
+      "occupancy_all": {
+        "name": "All occupancy",
+        "state": {
+          "on": "Detected",
+          "off": "Clear"
+        }
+      },
+      "sound": {
+        "name": "{audio} sound",
+        "state": {
+          "on": "Sound detected",
+          "off": "No sound"
+        }
+      },
+      "motion": {
+        "name": "Motion",
+        "state": {
+          "on": "Motion detected",
+          "off": "No motion"
+        }
+      }
+    },
+    "switch": {
+      "detect": {
+        "name": "Detect"
+      },
+      "motion": {
+        "name": "Motion"
+      },
+      "recordings": {
+        "name": "Recordings"
+      },
+      "snapshots": {
+        "name": "Snapshots"
+      },
+      "improve_contrast": {
+        "name": "Improve contrast"
+      },
+      "review_alerts": {
+        "name": "Review alerts"
+      },
+      "review_detections": {
+        "name": "Review detections"
+      },
+      "audio_detection": {
+        "name": "Audio detection"
+      },
+      "ptz_autotracker": {
+        "name": "PTZ autotracking"
+      },
+      "object_descriptions": {
+        "name": "Object descriptions"
+      },
+      "review_descriptions": {
+        "name": "Review descriptions"
+      }
+    },
+    "image": {
+      "snapshot": {
+        "name": "{object}"
+      }
+    },
+    "number": {
+      "contour_area": {
+        "name": "Contour area"
+      },
+      "threshold": {
+        "name": "Threshold"
+      }
+    },
+    "update": {
+      "server": {
+        "name": "Server"
+      }
+    },
     "select": {
       "profile": {
+        "name": "Profile",
         "state": {
           "none": "Base Config"
         }

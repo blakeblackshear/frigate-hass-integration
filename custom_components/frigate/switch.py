@@ -5,8 +5,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from titlecase import titlecase
-
 from homeassistant.components.mqtt import async_publish
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
@@ -19,7 +17,6 @@ from . import (
     FrigateMQTTEntity,
     ReceiveMessage,
     decode_if_necessary,
-    get_friendly_name,
     get_frigate_device_identifier,
     get_frigate_entity_unique_id,
     get_frigate_friendly_name,
@@ -143,6 +140,7 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
         )
         self._descriptive_name = descriptive_name if descriptive_name else switch_name
         self._set_entity_id("switch", self._cam_name, self._descriptive_name)
+        self._attr_translation_key = self._descriptive_name
 
         self._attr_entity_registry_enabled_default = default_enabled
         self._icon = get_icon_from_switch(self._switch_name)
@@ -189,12 +187,6 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        result: str = titlecase(get_friendly_name(self._descriptive_name))
-        return result
 
     @property
     def is_on(self) -> bool:

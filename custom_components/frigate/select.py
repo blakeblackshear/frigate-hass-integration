@@ -56,6 +56,7 @@ class FrigateProfileSelect(FrigateMQTTEntity, SelectEntity):
         profiles: dict[str, Any],
     ) -> None:
         """Construct a FrigateProfileSelect."""
+        self._set_entity_id("select", NAME, "profile")
         self._frigate_config = frigate_config
         self._profiles = profiles
         self._attr_options = [PROFILE_NONE] + list(profiles.keys())
@@ -103,11 +104,6 @@ class FrigateProfileSelect(FrigateMQTTEntity, SelectEntity):
             "configuration_url": self._config_entry.data.get(CONF_URL),
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the entity."""
-        return "Profile"
 
     @property
     def icon(self) -> str:
