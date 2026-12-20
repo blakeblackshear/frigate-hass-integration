@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "URL waarmee je Frigate opent (bijv. `http://frigate:5000/`)\n\nGebruik je HassOS met de add-on, dan is de URL `http://ccab4aaf-frigate:5000/`\n\nHome Assistant heeft toegang nodig tot poort 5000 (API) en 8554/8555 (RTSP, WebRTC) voor alle functies.\n\nDe integratie maakt sensoren, camera's en mediabrowserfuncties aan.\n\nSensoren:\n- Statistieken om de prestaties van Frigate te volgen\n- Aantallen objecten voor alle zones en camera's\n\nCamera's:\n- Camera's met een afbeelding van het laatst gedetecteerde object per camera\n- Camera-entiteiten met streamondersteuning\n\nMediabrowser:\n- Uitgebreide weergave met miniaturen om gebeurtenisclips te bekijken\n- Uitgebreide weergave om 24/7-opnamen te bekijken per maand, dag, camera en tijd\n\nAPI:\n- Meldingen-API met openbare endpoints voor afbeeldingen in meldingen",
+        "data": {
+          "url": "URL",
+          "validate_ssl": "SSL-certificaat controleren",
+          "username": "Gebruikersnaam (optioneel)",
+          "password": "Wachtwoord (optioneel)",
+          "auth_mode": "Authenticatiemethode"
+        },
+        "data_description": {
+          "auth_mode": "'Frigate-login' gebruikt de eigen gebruikersnaam/wachtwoord-login van Frigate. 'HTTP Basic Auth' stuurt de gebruikersnaam en het wachtwoord bij elk verzoek mee als Basic Authorization-header (voor reverse proxy's die Basic Auth vóór Frigate afdwingen). 'Bearer-token' stuurt het wachtwoord bij elk verzoek mee als vaste Bearer Authorization-header (de gebruikersnaam wordt genegeerd); gebruik dit voor reverse proxy's die een vast token verwachten."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbinden mislukt",
+      "invalid_url": "Ongeldige URL",
+      "basic_auth_missing_credentials": "HTTP Basic Auth vereist zowel een gebruikersnaam als een wachtwoord",
+      "bearer_auth_missing_token": "Voor authenticatie met een Bearer-token moet het token in het wachtwoordveld staan"
+    },
+    "abort": {
+      "already_configured": "Apparaat is al geconfigureerd"
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "login": "Frigate-login",
+        "basic": "HTTP Basic Auth",
+        "bearer": "Bearer-token"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "enable_webrtc": "Ingebouwde WebRTC-ondersteuning van Frigate gebruiken",
+          "rtsp_url_template": "RTSP-URL-sjabloon (zie documentatie)",
+          "media_browser_enable": "Mediabrowser inschakelen",
+          "notification_proxy_enable": "Proxy voor meldingsgebeurtenissen zonder authenticatie inschakelen",
+          "notification_proxy_expire_after_seconds": "Toegang tot meldingen zonder authenticatie blokkeren na seconden (0 = nooit)"
+        }
+      }
+    },
+    "abort": {
+      "only_advanced_options": "Geavanceerde modus staat uit en er zijn alleen geavanceerde opties"
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "MQTT is niet ingesteld",
+      "description": "Frigate heeft de MQTT-integratie nodig om gebeurtenissen van de Frigate-server te ontvangen. Stel MQTT in met dezelfde broker die Frigate gebruikt. Frigate herstelt daarna vanzelf."
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "Basisconfiguratie"
+        }
+      }
+    }
+  }
+}
