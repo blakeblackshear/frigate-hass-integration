@@ -4,28 +4,65 @@
             "user": {
                 "description": "URL que usa para aceder ao Frigate (ou seja, `http://frigate:5000/`)\n\nSe estiver usar HassOS com o complemento, o URL deve ser `http://ccab4aaf-frigate:5000/`\n\nO Home Assistant precisa de acesso à porta 5000 (api) e 8554/8555 (rtsp, webrtc) para ter todos os recursos.\n\nA integração configurará sensores, câmeras e funcionalidades do navegador de mídia.\n\nSensores:\n- Estatísticas para monitorar o desempenho do frigate \n- Contagem de objetos para todas as zonas e câmeras\n\nCâmeras:\n- Câmeras para imagem do último objeto detectado para cada câmera\n- Entidades da câmera com suporte a stream\n\nNavegador de mídia:\n- UI avançada com miniaturas para navegar em clipes de eventos\n- UI avançada para navegar 24 horas por dia, 7 dias por semana e por mês, dia, câmera, hora\n\nAPI:\n- API de notificação com endpoints voltados para o público para imagens em notificações",
                 "data": {
-                    "url": "URL"
+                    "url": "URL",
+                    "validate_ssl": "Validar SSL",
+                    "username": "Nome de utilizador (opcional)",
+                    "password": "Palavra-passe (opcional)",
+                    "auth_mode": "Modo de autenticação"
+                },
+                "data_description": {
+                    "auth_mode": "'Início de sessão do Frigate' usa o início de sessão nativo do Frigate com nome de utilizador/palavra-passe. 'HTTP Basic Auth' envia o nome de utilizador/palavra-passe num cabeçalho Basic Authorization em cada pedido (para proxies inversos que exigem Basic Auth à frente do Frigate). 'Token Bearer' envia a palavra-passe num cabeçalho Bearer Authorization fixo em cada pedido (o nome de utilizador é ignorado); use esta opção em proxies inversos que esperam um token fixo."
                 }
             }
         },
         "error": {
             "cannot_connect": "Falhou a ligar",
-            "invalid_url": "Link inválido"
+            "invalid_url": "Link inválido",
+            "basic_auth_missing_credentials": "O HTTP Basic Auth precisa de um nome de utilizador e de uma palavra-passe",
+            "bearer_auth_missing_token": "A autenticação por token Bearer precisa que o token seja introduzido no campo da palavra-passe"
         },
         "abort": {
             "already_configured": "O dispositivo já está configurado"
+        }
+    },
+    "selector": {
+        "auth_mode": {
+            "options": {
+                "login": "Início de sessão do Frigate",
+                "basic": "HTTP Basic Auth",
+                "bearer": "Token Bearer"
+            }
         }
     },
     "options": {
         "step": {
             "init": {
                 "data": {
-                    "notification_proxy_enable": "Activar o proxy de evento de notificação não autenticado"
+                    "enable_webrtc": "Usar o suporte WebRTC nativo do Frigate",
+                    "rtsp_url_template": "Modelo de URL RTSP (consulte a documentação)",
+                    "media_browser_enable": "Ativar o navegador de multimédia",
+                    "notification_proxy_enable": "Activar o proxy de evento de notificação não autenticado",
+                    "notification_proxy_expire_after_seconds": "Bloquear o acesso não autenticado às notificações após estes segundos (0=nunca)"
                 }
             }
         },
         "abort": {
             "only_advanced_options": "O modo avançado está desativado e existem apenas opções avançadas"
+        }
+    },
+    "issues": {
+        "mqtt_not_available": {
+            "title": "O MQTT não está configurado",
+            "description": "O Frigate precisa da integração MQTT para receber eventos do servidor Frigate. Configure o MQTT com o mesmo broker que o Frigate usa. O Frigate recupera sozinho."
+        }
+    },
+    "entity": {
+        "select": {
+            "profile": {
+                "state": {
+                    "none": "Configuração base"
+                }
+            }
         }
     }
 }
