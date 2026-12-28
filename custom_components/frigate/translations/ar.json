@@ -42,7 +42,7 @@
           "rtsp_url_template": "قالب عنوان URL لبث RTSP (راجع التوثيق)",
           "media_browser_enable": "تفعيل متصفح الوسائط",
           "notification_proxy_enable": "تفعيل وكيل أحداث الإشعارات دون مصادقة",
-          "notification_proxy_expire_after_seconds": "منع الوصول إلى الإشعارات دون مصادقة بعد المدة (بالثواني، 0 = أبدًا)"
+          "notification_proxy_expire_after_seconds": "منع الوصول إلى الإشعارات دون مصادقة بعد المدة (بالثواني، 0 = لا يُمنع أبدًا)"
         }
       }
     },
