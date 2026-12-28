@@ -156,6 +156,7 @@ async def async_setup_entry(
         elif key == "detectors":
             for name in value.keys():
                 entities.append(DetectorSpeedSensor(coordinator, entry, name))
+                entities.append(DetectorCpuSensor(coordinator, entry, name))
                 detector = value[name]
                 if detector.get("temperature") is not None and not coordinator.data.get(
                     "service", {}
@@ -501,6 +502,83 @@ class DetectorSpeedSensor(
     def icon(self) -> str:
         """Return the icon of the sensor."""
         return ICON_SPEEDOMETER
+
+
+class DetectorCpuSensor(
+    FrigateEntity, CoordinatorEntity[FrigateDataUpdateCoordinator], SensorEntity
+):
+    """Frigate Detector CPU usage class."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        coordinator: FrigateDataUpdateCoordinator,
+        config_entry: ConfigEntry,
+        detector_name: str,
+    ) -> None:
+        """Construct a DetectorCpuSensor."""
+        FrigateEntity.__init__(self, config_entry)
+        CoordinatorEntity.__init__(self, coordinator)
+        self._detector_name = detector_name
+        self._attr_entity_registry_enabled_default = False
+
+    @property
+    def unique_id(self) -> str:
+        """Return a unique ID to use for this entity."""
+        return get_frigate_entity_unique_id(
+            self._config_entry.entry_id, "sensor_detector_cpu", self._detector_name
+        )
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Get device information."""
+        return {
+            "identifiers": {get_frigate_device_identifier(self._config_entry)},
+            "name": NAME,
+            "model": self._get_model(),
+            "configuration_url": self._config_entry.data.get(CONF_URL),
+            "manufacturer": NAME,
+        }
+
+    @property
+    def name(self) -> str:
+        """Return the name of the sensor."""
+        return f"{get_friendly_name(self._detector_name)} cpu usage"
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the value of the sensor."""
+        if self.coordinator.data:
+            detector = self.coordinator.data.get("detectors", {}).get(
+                self._detector_name, {}
+            )
+            # Frigate 0.18+ embeds the usage in the detector stats. Older
+            # versions only report it in cpu_usages, keyed by the detector pid
+            # (0.18 still returns cpu_usages too).
+            data = detector.get("cpu")
+            if data is None:
+                data = (
+                    self.coordinator.data.get("cpu_usages", {})
+                    .get(str(detector.get("pid")), {})
+                    .get("cpu")
+                )
+            try:
+                return float(data)
+            except (TypeError, ValueError):
+                pass
+        return None
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        """Return the native unit of measurement of the sensor."""
+        return PERCENTAGE
+
+    @property
+    def icon(self) -> str:
+        """Return the icon of the sensor."""
+        return ICON_CORAL
 
 
 class GpuLoadSensor(

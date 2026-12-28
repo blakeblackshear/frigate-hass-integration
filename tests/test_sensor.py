@@ -44,6 +44,7 @@ from . import (
     TEST_CONFIG,
     TEST_CONFIG_ENTRY_ID,
     TEST_SENSOR_CORAL_TEMPERATURE_ENTITY_ID,
+    TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID,
     TEST_SENSOR_CPU1_INTFERENCE_SPEED_ENTITY_ID,
     TEST_SENSOR_CPU2_INTFERENCE_SPEED_ENTITY_ID,
     TEST_SENSOR_DETECTION_FPS_ENTITY_ID,
@@ -480,6 +481,7 @@ async def test_per_entry_device_info(hass: HomeAssistant) -> None:
         TEST_SENSOR_DETECTION_FPS_ENTITY_ID,
         TEST_SENSOR_CPU1_INTFERENCE_SPEED_ENTITY_ID,
         TEST_SENSOR_CPU2_INTFERENCE_SPEED_ENTITY_ID,
+        TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID,
     }
     for entity in entities:
         entity_registry.async_update_entity(entity, disabled_by=None)
@@ -538,6 +540,59 @@ async def test_detector_speed_sensor(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     entity_state = hass.states.get(TEST_SENSOR_CPU1_INTFERENCE_SPEED_ENTITY_ID)
+    assert entity_state
+    assert entity_state.state == "unknown"
+
+
+async def test_detector_cpu_usage_sensor(hass: HomeAssistant) -> None:
+    """Test DetectorCpuSensor state."""
+
+    client = create_mock_frigate_client()
+    await setup_mock_frigate_config_entry(hass, client=client)
+    await enable_and_load_entity(hass, client, TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID)
+
+    # Older Frigate versions: looked up in cpu_usages by the detector pid.
+    entity_state = hass.states.get(TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID)
+    assert entity_state
+    assert entity_state.state == "20.0"
+    assert entity_state.attributes["icon"] == ICON_CORAL
+    assert entity_state.attributes["unit_of_measurement"] == PERCENTAGE
+
+    stats: dict[str, Any] = copy.deepcopy(TEST_STATS)
+    client.async_get_stats = AsyncMock(return_value=stats)
+
+    # Frigate 0.18+ embeds the usage in the detector stats.
+    stats["detectors"]["cpu1"]["cpu"] = "7.5"
+    async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+    await hass.async_block_till_done()
+
+    entity_state = hass.states.get(TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID)
+    assert entity_state
+    assert entity_state.state == "7.5"
+
+    del stats["detectors"]["cpu1"]["cpu"]
+    stats["cpu_usages"]["42"] = {"cpu": None, "mem": None}
+    async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+    await hass.async_block_till_done()
+
+    entity_state = hass.states.get(TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID)
+    assert entity_state
+    assert entity_state.state == "unknown"
+
+    stats["cpu_usages"]["42"] = {"cpu": "", "mem": ""}
+    async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+    await hass.async_block_till_done()
+
+    entity_state = hass.states.get(TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID)
+    assert entity_state
+    assert entity_state.state == "unknown"
+
+    stats["cpu_usages"]["42"] = {"cpu": "20.0", "mem": "3.0"}
+    stats["detectors"]["cpu1"]["pid"] = None
+    async_fire_time_changed(hass, dt_util.utcnow() + SCAN_INTERVAL)
+    await hass.async_block_till_done()
+
+    entity_state = hass.states.get(TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID)
     assert entity_state
     assert entity_state.state == "unknown"
 
@@ -727,6 +782,10 @@ async def test_gpu_usage_sensor(hass: HomeAssistant) -> None:
             f"{TEST_CONFIG_ENTRY_ID}:sensor_detector_speed:cpu1",
         ),
         (
+            TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID,
+            f"{TEST_CONFIG_ENTRY_ID}:sensor_detector_cpu:cpu1",
+        ),
+        (
             TEST_SENSOR_FRONT_DOOR_CAMERA_FPS_ENTITY_ID,
             f"{TEST_CONFIG_ENTRY_ID}:sensor_fps:front_door_camera",
         ),
@@ -788,6 +847,7 @@ async def test_sensors_setup_correctly_in_registry(
             TEST_SENSOR_FRONT_DOOR_SKIPPED_FPS_ENTITY_ID,
             TEST_SENSOR_CPU1_INTFERENCE_SPEED_ENTITY_ID,
             TEST_SENSOR_CPU2_INTFERENCE_SPEED_ENTITY_ID,
+            TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID,
         },
         entities_visible={
             TEST_SENSOR_STEPS_ALL_ENTITY_ID,
@@ -805,6 +865,7 @@ async def test_sensors_setup_correctly_in_registry(
             TEST_SENSOR_FRONT_DOOR_SKIPPED_FPS_ENTITY_ID,
             TEST_SENSOR_CPU1_INTFERENCE_SPEED_ENTITY_ID,
             TEST_SENSOR_CPU2_INTFERENCE_SPEED_ENTITY_ID,
+            TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID,
         },
     )
 
