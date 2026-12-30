@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import datetime
 import json
 import logging
-from typing import Any
+from typing import Any, Final
 
 from titlecase import titlecase
 
@@ -45,10 +45,23 @@ from . import (
     get_frigate_via_device,
     get_known_plates,
     get_object_classification_models_and_cameras,
+    get_object_name,
     get_zones,
     verify_frigate_version,
 )
-from .const import ATTR_CLIENT, ATTR_CONFIG, ATTR_COORDINATOR, DOMAIN, FPS, MS, NAME
+from .const import (
+    ATTR_CLIENT,
+    ATTR_CONFIG,
+    ATTR_COORDINATOR,
+    ATTR_OBJECT_TRANSLATIONS,
+    DOMAIN,
+    FPS,
+    MS,
+    NAME,
+    STATUS_ERROR,
+    STATUS_RUNNING,
+    STATUS_STARTING,
+)
 from .icons import (
     ICON_CORAL,
     ICON_FACE,
@@ -61,6 +74,15 @@ from .icons import (
 )
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+
+FPS_TYPES: Final = {
+    "camera",
+    "detection",
+    "dropped",
+    "expected",
+    "process",
+    "skipped",
+}
 
 
 async def _create_global_face_sensors(
@@ -139,6 +161,9 @@ async def async_setup_entry(
     frigate_config: dict[str, Any] = hass.data[DOMAIN][entry.entry_id][ATTR_CONFIG]
     coordinator = hass.data[DOMAIN][entry.entry_id][ATTR_COORDINATOR]
     client = hass.data[DOMAIN][entry.entry_id][ATTR_CLIENT]
+    object_translations: dict[str, str] = hass.data[DOMAIN][entry.entry_id][
+        ATTR_OBJECT_TRANSLATIONS
+    ]
 
     entities: list[FrigateEntity] = []
 
@@ -204,13 +229,17 @@ async def async_setup_entry(
     )
     entities.extend(
         [
-            FrigateObjectCountSensor(entry, frigate_config, cam_name, obj)
+            FrigateObjectCountSensor(
+                entry, frigate_config, cam_name, obj, object_translations
+            )
             for cam_name, obj in get_cameras_zones_and_objects(frigate_config)
         ]
     )
     entities.extend(
         [
-            FrigateActiveObjectCountSensor(entry, frigate_config, cam_name, obj)
+            FrigateActiveObjectCountSensor(
+                entry, frigate_config, cam_name, obj, object_translations
+            )
             for cam_name, obj in get_cameras_zones_and_objects(frigate_config)
         ]
     )
@@ -279,14 +308,15 @@ class FrigateFpsSensor(
         fps_type: str = "detection",
     ) -> None:
         """Construct a FrigateFpsSensor."""
+        self._set_entity_id("sensor", NAME, fps_type, "fps")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._fps_type = fps_type
         self._attr_entity_registry_enabled_default = False
-
-    @property
-    def name(self) -> str:
-        return f"{self._fps_type} fps"
+        if fps_type in FPS_TYPES:
+            self._attr_translation_key = f"{fps_type}_fps"
+        else:
+            self._attr_name = f"{fps_type} fps"
 
     @property
     def unique_id(self) -> str:
@@ -335,12 +365,15 @@ class FrigateStatusSensor(
     """Frigate Status Sensor class."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_name = "Status"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [STATUS_STARTING, STATUS_RUNNING, STATUS_ERROR]
+    _attr_translation_key = "status"
 
     def __init__(
         self, coordinator: FrigateDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         """Construct a FrigateStatusSensor."""
+        self._set_entity_id("sensor", NAME, "status")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._attr_entity_registry_enabled_default = False
@@ -382,12 +415,13 @@ class FrigateUptimeSensor(
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_device_class = SensorDeviceClass.DURATION
-    _attr_name = "Uptime"
+    _attr_translation_key = "uptime"
 
     def __init__(
         self, coordinator: FrigateDataUpdateCoordinator, config_entry: ConfigEntry
     ) -> None:
         """Construct a FrigateUptimeSensor."""
+        self._set_entity_id("sensor", NAME, "uptime")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._attr_entity_registry_enabled_default = False
@@ -448,10 +482,15 @@ class DetectorSpeedSensor(
         detector_name: str,
     ) -> None:
         """Construct a DetectorSpeedSensor."""
+        self._set_entity_id("sensor", NAME, detector_name, "inference speed")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._detector_name = detector_name
         self._attr_entity_registry_enabled_default = False
+        self._attr_translation_key = "detector_speed"
+        self._attr_translation_placeholders = {
+            "detector": get_friendly_name(detector_name)
+        }
 
     @property
     def unique_id(self) -> str:
@@ -470,11 +509,6 @@ class DetectorSpeedSensor(
             "configuration_url": self._config_entry.data.get(CONF_URL),
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._detector_name)} inference speed"
 
     @property
     def native_value(self) -> int | None:
@@ -518,11 +552,13 @@ class GpuLoadSensor(
         gpu_name: str,
     ) -> None:
         """Construct a GpuLoadSensor."""
+        self._set_entity_id("sensor", NAME, gpu_name, "gpu load")
         self._gpu_name = gpu_name
-        self._attr_name = f"{get_friendly_name(self._gpu_name)} gpu load"
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._attr_entity_registry_enabled_default = False
+        self._attr_translation_key = "gpu_load"
+        self._attr_translation_placeholders = {"gpu": get_friendly_name(gpu_name)}
 
     @property
     def unique_id(self) -> str:
@@ -595,6 +631,10 @@ class CameraFpsSensor(
         self._cam_name = cam_name
         self._fps_type = fps_type
         self._attr_entity_registry_enabled_default = False
+        if fps_type in FPS_TYPES:
+            self._attr_translation_key = f"{fps_type}_fps"
+        else:
+            self._attr_name = f"{fps_type} fps"
 
     @property
     def unique_id(self) -> str:
@@ -618,11 +658,6 @@ class CameraFpsSensor(
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{self._fps_type} fps"
 
     @property
     def native_unit_of_measurement(self) -> str:
@@ -671,6 +706,7 @@ class CameraSoundSensor(
         CoordinatorEntity.__init__(self, coordinator)
         self._cam_name = cam_name
         self._attr_entity_registry_enabled_default = True
+        self._attr_translation_key = "sound_level"
 
     @property
     def unique_id(self) -> str:
@@ -694,11 +730,6 @@ class CameraSoundSensor(
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "sound level"
 
     @property
     def native_unit_of_measurement(self) -> Any:
@@ -738,6 +769,7 @@ class FrigateObjectCountSensor(FrigateMQTTEntity, SensorEntity):
         frigate_config: dict[str, Any],
         cam_name: str,
         obj_name: str,
+        object_translations: Mapping[str, str],
     ) -> None:
         """Construct a FrigateObjectCountSensor."""
         self._cam_name = cam_name
@@ -745,6 +777,10 @@ class FrigateObjectCountSensor(FrigateMQTTEntity, SensorEntity):
         self._state = 0
         self._frigate_config = frigate_config
         self._icon = get_icon_from_type(self._obj_name)
+        self._attr_translation_key = "object_count"
+        self._attr_translation_placeholders = {
+            "object": get_object_name(object_translations, obj_name)
+        }
 
         super().__init__(
             config_entry,
@@ -796,19 +832,9 @@ class FrigateObjectCountSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._obj_name)} count"
-
-    @property
     def native_value(self) -> int:
         """Return the value of the sensor."""
         return self._state
-
-    @property
-    def native_unit_of_measurement(self) -> str:
-        """Return the native unit of measurement of the sensor."""
-        return "objects"
 
     @property
     def icon(self) -> str:
@@ -827,6 +853,7 @@ class FrigateActiveObjectCountSensor(FrigateMQTTEntity, SensorEntity):
         frigate_config: dict[str, Any],
         cam_name: str,
         obj_name: str,
+        object_translations: Mapping[str, str],
     ) -> None:
         """Construct a FrigateObjectCountSensor."""
         self._cam_name = cam_name
@@ -834,6 +861,10 @@ class FrigateActiveObjectCountSensor(FrigateMQTTEntity, SensorEntity):
         self._state = 0
         self._frigate_config = frigate_config
         self._icon = get_icon_from_type(self._obj_name)
+        self._attr_translation_key = "active_object_count"
+        self._attr_translation_placeholders = {
+            "object": get_object_name(object_translations, obj_name)
+        }
 
         super().__init__(
             config_entry,
@@ -886,20 +917,9 @@ class FrigateActiveObjectCountSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        result: str = titlecase(f"{get_friendly_name(self._obj_name)} active count")
-        return result
-
-    @property
     def native_value(self) -> int:
         """Return the value of the sensor."""
         return self._state
-
-    @property
-    def native_unit_of_measurement(self) -> str:
-        """Return the native unit of measurement of the sensor."""
-        return "objects"
 
     @property
     def icon(self) -> str:
@@ -924,11 +944,14 @@ class DeviceTempSensor(
         source: str = "service",
     ) -> None:
         """Construct a CoralTempSensor."""
+        self._set_entity_id("sensor", NAME, name, "temperature")
         self._name = name
         self._source = source
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._attr_entity_registry_enabled_default = False
+        self._attr_translation_key = "temperature"
+        self._attr_translation_placeholders = {"device": get_friendly_name(name)}
 
     @property
     def unique_id(self) -> str:
@@ -947,11 +970,6 @@ class DeviceTempSensor(
             "configuration_url": self._config_entry.data.get(CONF_URL),
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._name)} temperature"
 
     @property
     def native_value(self) -> float | None:
@@ -1004,11 +1022,11 @@ class CameraProcessCpuSensor(
         """Construct a CoralTempSensor."""
         self._cam_name = cam_name
         self._process_type = process_type
-        self._attr_name = f"{self._process_type} cpu usage"
         self._set_entity_id("sensor", cam_name, process_type, "cpu usage")
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
         self._attr_entity_registry_enabled_default = False
+        self._attr_translation_key = f"{process_type}_cpu_usage"
 
     @property
     def unique_id(self) -> str:
@@ -1085,6 +1103,7 @@ class FrigateRecognizedFaceSensor(FrigateMQTTEntity, SensorEntity):
         self._state = "Unknown"
         self._frigate_config = frigate_config
         self._clear_state_callable: Callable | None = None
+        self._attr_translation_key = "recognized_face"
 
         super().__init__(
             config_entry,
@@ -1159,11 +1178,6 @@ class FrigateRecognizedFaceSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "Last Recognized Face"
-
-    @property
     def native_value(self) -> str:
         """Return the value of the sensor."""
         result: str = titlecase(str(self._state))
@@ -1190,6 +1204,7 @@ class FrigateRecognizedPlateSensor(FrigateMQTTEntity, SensorEntity):
         self._state = "Unknown"
         self._frigate_config = frigate_config
         self._clear_state_callable: Callable | None = None
+        self._attr_translation_key = "recognized_plate"
 
         super().__init__(
             config_entry,
@@ -1267,11 +1282,6 @@ class FrigateRecognizedPlateSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "Last Recognized Plate"
-
-    @property
     def native_value(self) -> str:
         """Return the value of the sensor."""
         return self._state
@@ -1298,6 +1308,8 @@ class FrigateClassificationSensor(FrigateMQTTEntity, RestoreSensor):
         self._model_key = model_key
         self._state = "Unknown"
         self._frigate_config = frigate_config
+        self._attr_translation_key = "classification"
+        self._attr_translation_placeholders = {"model": get_friendly_name(model_key)}
 
         super().__init__(
             config_entry,
@@ -1364,11 +1376,6 @@ class FrigateClassificationSensor(FrigateMQTTEntity, RestoreSensor):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._model_key)} Classification"
-
-    @property
     def native_value(self) -> str:
         """Return the value of the sensor."""
         return self._state
@@ -1396,6 +1403,8 @@ class FrigateObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
         self._state = "Unknown"
         self._frigate_config = frigate_config
         self._clear_state_callable: Callable | None = None
+        self._attr_translation_key = "object_classification"
+        self._attr_translation_placeholders = {"model": get_friendly_name(model_key)}
 
         super().__init__(
             config_entry,
@@ -1482,11 +1491,6 @@ class FrigateObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._model_key)} Object Classification"
-
-    @property
     def native_value(self) -> str:
         """Return the value of the sensor."""
         return self._state
@@ -1511,6 +1515,7 @@ class FrigateReviewStatusSensor(FrigateMQTTEntity, SensorEntity):
         self._cam_name = cam_name
         self._state: str | None = None
         self._frigate_config = frigate_config
+        self._attr_translation_key = "review_status"
 
         super().__init__(
             config_entry,
@@ -1564,11 +1569,6 @@ class FrigateReviewStatusSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "Review Status"
-
-    @property
     def native_value(self) -> str | None:
         """Return the value of the sensor."""
         return self._state
@@ -1589,9 +1589,12 @@ class FrigateGlobalFaceSensor(FrigateMQTTEntity, SensorEntity):
         face_name: str,
     ) -> None:
         """Construct a FrigateGlobalFaceSensor."""
+        self._set_entity_id("sensor", NAME, face_name, "last camera")
         self._face_name = face_name
         self._state = "Unknown"
         self._frigate_config = frigate_config
+        self._attr_translation_key = "global_face"
+        self._attr_translation_placeholders = {"face": get_friendly_name(face_name)}
 
         super().__init__(
             config_entry,
@@ -1623,7 +1626,7 @@ class FrigateGlobalFaceSensor(FrigateMQTTEntity, SensorEntity):
 
             camera = data.get("camera")
             if camera:
-                self._state = get_friendly_name(camera)
+                self._state = get_frigate_friendly_name(self.frigate_config, camera)
                 self.async_write_ha_state()
 
         except (ValueError, KeyError):
@@ -1650,11 +1653,6 @@ class FrigateGlobalFaceSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._face_name)} Last Camera"
-
-    @property
     def native_value(self) -> str:
         """Return the value of the sensor."""
         return self._state
@@ -1675,9 +1673,12 @@ class FrigateGlobalPlateSensor(FrigateMQTTEntity, SensorEntity):
         plate_name: str,
     ) -> None:
         """Construct a FrigateGlobalPlateSensor."""
+        self._set_entity_id("sensor", NAME, plate_name, "last camera")
         self._plate_name = plate_name
         self._state = "Unknown"
         self._frigate_config = frigate_config
+        self._attr_translation_key = "global_plate"
+        self._attr_translation_placeholders = {"plate": get_friendly_name(plate_name)}
 
         super().__init__(
             config_entry,
@@ -1711,7 +1712,7 @@ class FrigateGlobalPlateSensor(FrigateMQTTEntity, SensorEntity):
 
             camera = data.get("camera")
             if camera:
-                self._state = get_friendly_name(camera)
+                self._state = get_frigate_friendly_name(self.frigate_config, camera)
                 self.async_write_ha_state()
 
         except (ValueError, KeyError):
@@ -1738,11 +1739,6 @@ class FrigateGlobalPlateSensor(FrigateMQTTEntity, SensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._plate_name)} Last Camera"
-
-    @property
     def native_value(self) -> str:
         """Return the value of the sensor."""
         return self._state
@@ -1764,10 +1760,13 @@ class FrigateGlobalObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
         class_name: str,
     ) -> None:
         """Construct a FrigateGlobalObjectClassificationSensor."""
+        self._set_entity_id("sensor", NAME, class_name, "last camera")
         self._model_key = model_key
         self._class_name = class_name
         self._state = "Unknown"
         self._frigate_config = frigate_config
+        self._attr_translation_key = "global_object_classification"
+        self._attr_translation_placeholders = {"class": get_friendly_name(class_name)}
 
         super().__init__(
             config_entry,
@@ -1809,7 +1808,7 @@ class FrigateGlobalObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
 
             camera = data.get("camera")
             if camera:
-                self._state = get_friendly_name(camera)
+                self._state = get_frigate_friendly_name(self.frigate_config, camera)
                 self.async_write_ha_state()
 
         except (ValueError, KeyError):
@@ -1834,12 +1833,6 @@ class FrigateGlobalObjectClassificationSensor(FrigateMQTTEntity, SensorEntity):
             "configuration_url": self._config_entry.data.get(CONF_URL),
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        formatted_class = get_friendly_name(self._class_name)
-        return f"{formatted_class} Last Camera"
 
     @property
     def native_value(self) -> str:

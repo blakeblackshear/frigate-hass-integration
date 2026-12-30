@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
 from typing import Any
 
@@ -28,9 +29,10 @@ from . import (
     get_frigate_entity_unique_id,
     get_frigate_friendly_name,
     get_frigate_via_device,
+    get_object_name,
     get_zones,
 )
-from .const import ATTR_CONFIG, DOMAIN, NAME
+from .const import ATTR_CONFIG, ATTR_OBJECT_TRANSLATIONS, DOMAIN, NAME
 from .icons import get_dynamic_icon_from_type
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -41,12 +43,17 @@ async def async_setup_entry(
 ) -> None:
     """Binary sensor entry setup."""
     frigate_config = hass.data[DOMAIN][entry.entry_id][ATTR_CONFIG]
+    object_translations: dict[str, str] = hass.data[DOMAIN][entry.entry_id][
+        ATTR_OBJECT_TRANSLATIONS
+    ]
     entities: list[FrigateEntity] = []
 
     # Add object sensors for cameras and zones.
     entities.extend(
         [
-            FrigateObjectOccupancySensor(entry, frigate_config, cam_name, obj)
+            FrigateObjectOccupancySensor(
+                entry, frigate_config, cam_name, obj, object_translations
+            )
             for cam_name, obj in get_cameras_zones_and_objects(frigate_config)
         ]
     )
@@ -79,6 +86,7 @@ class FrigateObjectOccupancySensor(FrigateMQTTEntity, BinarySensorEntity):
         frigate_config: dict[str, Any],
         cam_name: str,
         obj_name: str,
+        object_translations: Mapping[str, str],
     ) -> None:
         """Construct a new FrigateObjectOccupancySensor."""
         self._set_entity_id("binary_sensor", cam_name, obj_name, "occupancy")
@@ -86,6 +94,12 @@ class FrigateObjectOccupancySensor(FrigateMQTTEntity, BinarySensorEntity):
         self._obj_name = obj_name
         self._is_on = False
         self._frigate_config = frigate_config
+        self._attr_translation_key = (
+            "occupancy_all" if obj_name == "all" else "occupancy"
+        )
+        self._attr_translation_placeholders = {
+            "object": get_object_name(object_translations, obj_name)
+        }
 
         super().__init__(
             config_entry,
@@ -136,11 +150,6 @@ class FrigateObjectOccupancySensor(FrigateMQTTEntity, BinarySensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._obj_name)} occupancy"
-
-    @property
     def is_on(self) -> bool:
         """Return true if the binary sensor is on."""
         return self._is_on
@@ -172,6 +181,8 @@ class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
         self._audio_name = audio_name
         self._is_on = False
         self._frigate_config = frigate_config
+        self._attr_translation_key = "sound"
+        self._attr_translation_placeholders = {"audio": get_friendly_name(audio_name)}
 
         super().__init__(
             config_entry,
@@ -218,11 +229,6 @@ class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
         }
 
     @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{self._audio_name} sound"
-
-    @property
     def is_on(self) -> bool:
         """Return true if the binary sensor is on."""
         return self._is_on
@@ -241,7 +247,7 @@ class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
 class FrigateMotionSensor(FrigateMQTTEntity, BinarySensorEntity):
     """Frigate Motion Sensor class."""
 
-    _attr_name = "Motion"
+    _attr_translation_key = "motion"
 
     def __init__(
         self,

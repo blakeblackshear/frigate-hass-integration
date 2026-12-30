@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "description": "您用于访问 Frigate 的 URL（例如：`http://frigate:5000/`）\n\n如果您正在使用带有插件的 HassOS，URL 应该是 `http://ccab4aaf-frigate:5000/`\n\nHome Assistant 需要访问端口 5000（API）和 8554/8555（RTSP，WebRTC）才能使用所有功能。\n\n该集成将设置传感器、摄像头和媒体浏览器功能。\n\n传感器：\n- 监控 Frigate 性能的统计数据\n- 所有区域和摄像头的对象计数\n\n摄像头：\n- 每个摄像头最后检测到的对象图像的摄像头\n- 支持流的摄像头实体\n\n媒体浏览器：\n- 带有缩略图的丰富用户界面，用于浏览事件剪辑\n- 丰富的用户界面，用于按月、日、摄像头、时间浏览全天候录像\n\nAPI：\n- 通知 API，具有用于通知中图像的公共接口",
+        "description": "您用于访问 Frigate 的 URL（例如：`http://frigate:5000/`）\n\n如果您正在使用带有插件的 HassOS，URL 应该是 `http://ccab4aaf-frigate:5000/`\n\nHome Assistant 需要访问端口 5000（API）和 8554/8555（RTSP，WebRTC）才能使用所有功能。\n\n该集成将设置传感器、摄像头和媒体浏览器功能。\n\n传感器：\n- 监控 Frigate 性能的统计数据\n- 所有区域和摄像头的目标计数\n\n摄像头：\n- 每个摄像头最后检测到的目标图像的摄像头\n- 支持流的摄像头实体\n\n媒体浏览器：\n- 带有缩略图的丰富用户界面，用于浏览事件剪辑\n- 丰富的用户界面，用于按月、日、摄像头、时间浏览全天候录像\n\nAPI：\n- 通知 API，具有用于通知中图像的公共接口",
         "data": {
           "url": "URL",
           "validate_ssl": "验证 SSL",
@@ -39,6 +39,181 @@
     "mqtt_not_available": {
       "title": "尚未设置 MQTT",
       "description": "Frigate 需要通过 MQTT 集成接收 Frigate 服务器发送的事件。请设置 MQTT 集成，并连接到 Frigate 使用的同一台 MQTT 代理服务器。设置完成后，Frigate 会自动恢复。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "camera_fps": {
+        "name": "摄像头帧率"
+      },
+      "detection_fps": {
+        "name": "检测帧率"
+      },
+      "process_fps": {
+        "name": "处理帧率"
+      },
+      "skipped_fps": {
+        "name": "跳过帧率"
+      },
+      "dropped_fps": {
+        "name": "丢帧率"
+      },
+      "expected_fps": {
+        "name": "预期帧率"
+      },
+      "status": {
+        "name": "状态",
+        "state": {
+          "starting": "启动中",
+          "running": "运行中",
+          "error": "错误"
+        }
+      },
+      "uptime": {
+        "name": "运行时间"
+      },
+      "detector_speed": {
+        "name": "{detector} 推理速度"
+      },
+      "gpu_load": {
+        "name": "{gpu} GPU 负载"
+      },
+      "sound_level": {
+        "name": "声音水平"
+      },
+      "object_count": {
+        "name": "{object}的数量"
+      },
+      "active_object_count": {
+        "name": "当前活跃的{object}数量"
+      },
+      "temperature": {
+        "name": "{device} 温度"
+      },
+      "capture_cpu_usage": {
+        "name": "采集 CPU 使用率"
+      },
+      "detect_cpu_usage": {
+        "name": "检测 CPU 使用率"
+      },
+      "ffmpeg_cpu_usage": {
+        "name": "FFmpeg CPU 使用率"
+      },
+      "recognized_face": {
+        "name": "最后识别的人脸"
+      },
+      "recognized_plate": {
+        "name": "最后识别的车牌"
+      },
+      "classification": {
+        "name": "{model} 分类"
+      },
+      "object_classification": {
+        "name": "{model} 目标分类"
+      },
+      "review_status": {
+        "name": "核查状态"
+      },
+      "global_face": {
+        "name": "{face} 最后出现的摄像头"
+      },
+      "global_plate": {
+        "name": "{plate} 最后出现的摄像头"
+      },
+      "global_object_classification": {
+        "name": "{class} 最后出现的摄像头"
+      }
+    },
+    "binary_sensor": {
+      "occupancy": {
+        "name": "是否有{object}",
+        "state": {
+          "on": "是",
+          "off": "否"
+        }
+      },
+      "occupancy_all": {
+        "name": "是否有目标",
+        "state": {
+          "on": "是",
+          "off": "否"
+        }
+      },
+      "sound": {
+        "name": "{audio} 声音",
+        "state": {
+          "on": "检测到声音",
+          "off": "无声音"
+        }
+      },
+      "motion": {
+        "name": "画面变动",
+        "state": {
+          "on": "检测到运动",
+          "off": "无运动"
+        }
+      }
+    },
+    "switch": {
+      "detect": {
+        "name": "目标检测"
+      },
+      "motion": {
+        "name": "画面变动"
+      },
+      "recordings": {
+        "name": "录制"
+      },
+      "snapshots": {
+        "name": "快照"
+      },
+      "improve_contrast": {
+        "name": "增强对比度"
+      },
+      "review_alerts": {
+        "name": "核查警报"
+      },
+      "review_detections": {
+        "name": "核查检测"
+      },
+      "audio_detection": {
+        "name": "音频检测"
+      },
+      "ptz_autotracker": {
+        "name": "PTZ 自动跟踪"
+      },
+      "object_descriptions": {
+        "name": "目标描述"
+      },
+      "review_descriptions": {
+        "name": "核查描述"
+      }
+    },
+    "image": {
+      "snapshot": {
+        "name": "{object}"
+      }
+    },
+    "number": {
+      "contour_area": {
+        "name": "轮廓面积"
+      },
+      "threshold": {
+        "name": "阈值"
+      }
+    },
+    "update": {
+      "server": {
+        "name": "服务器"
+      }
+    },
+    "select": {
+      "profile": {
+        "name": "配置",
+        "state": {
+          "none": "基础配置"
+        }
+      }
     }
   }
 }
