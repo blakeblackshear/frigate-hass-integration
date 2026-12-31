@@ -595,6 +595,7 @@ async def test_camera_audio_sensor(hass: HomeAssistant) -> None:
     entity_state = hass.states.get(TEST_SENSOR_FRONT_DOOR_SOUND_LEVEL_ID)
     assert entity_state
     assert entity_state.state == "-12"
+    assert entity_state.attributes["friendly_name"] == "Front Doorbell Sound level"
     assert entity_state.attributes["icon"] == ICON_WAVEFORM
     assert entity_state.attributes["unit_of_measurement"] == UnitOfSoundPressure.DECIBEL
 
