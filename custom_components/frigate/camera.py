@@ -15,7 +15,11 @@ from jinja2 import Template
 import voluptuous as vol
 from yarl import URL
 
-from custom_components.frigate.api import FrigateApiClient, FrigateApiClientError
+from custom_components.frigate.api import (
+    FrigateApiClient,
+    FrigateApiClientError,
+    FrigateEventRetentionUnsupported,
+)
 from homeassistant.components.camera import (
     Camera,
     CameraEntityFeature,
@@ -529,7 +533,10 @@ class FrigateCamera(
 
     async def favorite_event(self, event_id: str, favorite: bool) -> None:
         """Favorite an event."""
-        await self._client.async_retain(event_id, favorite)
+        try:
+            await self._client.async_retain(event_id, favorite)
+        except FrigateEventRetentionUnsupported as err:
+            raise ServiceValidationError(str(err)) from err
 
     async def ptz(self, action: str, argument: str) -> None:
         """Run PTZ command."""

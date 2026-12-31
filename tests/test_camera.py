@@ -75,6 +75,7 @@ from . import (
     TEST_FRIGATE_INSTANCE_ID,
     TEST_SERVER_VERSION,
     TEST_STATS,
+    TEST_URL,
     create_mock_frigate_client,
     create_mock_frigate_config_entry,
     setup_mock_frigate_config_entry,
@@ -1422,6 +1423,49 @@ async def test_retain_service_call(
         blocking=True,
     )
     client.async_retain.assert_called_with(event_id, True)
+
+
+@pytest.mark.parametrize("favorite", [True, False])
+async def test_retain_unsupported(
+    hass: HomeAssistant, aioclient_mock: Any, hass_ws_client: Any, favorite: bool
+) -> None:
+    """Both entry points explain how to keep recordings without calling retain."""
+    config = {**TEST_CONFIG, "face_recognition": {}, "classification": {}}
+    aioclient_mock.get(f"{TEST_URL}/api/stats", json=TEST_STATS)
+    aioclient_mock.get(f"{TEST_URL}/api/version", text="0.19.0-beta1")
+    aioclient_mock.get(f"{TEST_URL}/api/config", json=config)
+    entry = create_mock_frigate_config_entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    aioclient_mock.clear_requests()
+
+    event_id = "1656282822.206673-bovnfg"
+    with pytest.raises(ServiceValidationError, match=r"0\.19.*exports") as exc:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_FAVORITE_EVENT,
+            {
+                ATTR_ENTITY_ID: TEST_CAMERA_FRONT_DOOR_ENTITY_ID,
+                ATTR_EVENT_ID: event_id,
+                ATTR_FAVORITE: favorite,
+            },
+            blocking=True,
+        )
+
+    ws_client = await hass_ws_client()
+    await ws_client.send_json(
+        {
+            "id": 1,
+            "type": "frigate/event/retain",
+            "instance_id": TEST_FRIGATE_INSTANCE_ID,
+            "event_id": event_id,
+            "retain": favorite,
+        }
+    )
+    response = await ws_client.receive_json()
+    assert not response["success"]
+    assert response["error"] == {"code": "not_supported", "message": str(exc.value)}
+    assert aioclient_mock.call_count == 0
 
 
 async def test_ptz_move_service_call(

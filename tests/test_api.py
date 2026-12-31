@@ -322,10 +322,11 @@ async def test_async_get_version(
     assert await frigate_client.async_get_version() == TEST_SERVER_VERSION
 
 
+@pytest.mark.parametrize("version", [None, "0.18.4-abcdef1", "dev"])
 async def test_async_retain(
-    aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any
+    aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any, version: str | None
 ) -> None:
-    """Test async_retain."""
+    """Keep both retain methods for older and unknown server versions."""
 
     post_success = {"success": True, "message": "Post success"}
     post_handler = AsyncMock(return_value=web.json_response(post_success))
@@ -337,18 +338,43 @@ async def test_async_retain(
     server = await start_frigate_server(
         aiohttp_server,
         [
+            web.get("/api/version", AsyncMock(return_value=web.Response(text=version))),
             web.post(f"/api/events/{event_id}/retain", post_handler),
             web.delete(f"/api/events/{event_id}/retain", delete_handler),
         ],
     )
 
     frigate_client = FrigateApiClient(str(server.make_url("/")), aiohttp_session)
+    if version is not None:
+        await frigate_client.async_get_version()
     assert await frigate_client.async_retain(event_id, True) == post_success
     assert post_handler.called
     assert not delete_handler.called
 
     assert await frigate_client.async_retain(event_id, False) == delete_success
     assert delete_handler.called
+
+
+async def test_async_retain_after_upgrade(
+    aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any
+) -> None:
+    """A stats refresh picks up a server upgrade without an integration reload."""
+    stats = {"service": {"version": "0.19.0-abcdef1"}}
+    server = await start_frigate_server(
+        aiohttp_server,
+        [
+            web.get(
+                "/api/version", AsyncMock(return_value=web.Response(text="0.18.4"))
+            ),
+            web.get("/api/stats", AsyncMock(return_value=web.json_response(stats))),
+        ],
+    )
+    client = FrigateApiClient(str(server.make_url("/")), aiohttp_session)
+    await client.async_get_version()
+    await client.async_get_stats()
+
+    with pytest.raises(FrigateApiClientError, match=r"0\.19.*exports"):
+        await client.async_retain("event-id", True)
 
 
 async def test_async_export_recording(

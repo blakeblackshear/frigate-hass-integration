@@ -6,7 +6,11 @@ import logging
 
 import voluptuous as vol
 
-from custom_components.frigate.api import FrigateApiClient, FrigateApiClientError
+from custom_components.frigate.api import (
+    FrigateApiClient,
+    FrigateApiClientError,
+    FrigateEventRetentionUnsupported,
+)
 from custom_components.frigate.const import (
     ATTR_WS_EVENT_PROXY,
     ATTR_WS_REVIEW_PROXY,
@@ -81,6 +85,10 @@ async def ws_retain_event(
             await client.async_retain(
                 msg["event_id"], msg["retain"], decode_json=False
             ),
+        )
+    except FrigateEventRetentionUnsupported as err:
+        connection.send_error(
+            msg["id"], websocket_api.const.ERR_NOT_SUPPORTED, str(err)
         )
     except FrigateApiClientError:
         connection.send_error(
