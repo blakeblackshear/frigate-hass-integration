@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
@@ -21,6 +22,7 @@ from . import (
     TEST_BINARY_SENSOR_FRONT_DOOR_SPEECH_ENTITY_ID,
     TEST_BINARY_SENSOR_STEPS_ALL_OCCUPANCY_ENTITY_ID,
     TEST_BINARY_SENSOR_STEPS_PERSON_OCCUPANCY_ENTITY_ID,
+    TEST_CONFIG,
     TEST_CONFIG_ENTRY_ID,
     TEST_SERVER_VERSION,
     create_mock_frigate_client,
@@ -87,6 +89,7 @@ async def test_audio_binary_sensor_setup(hass: HomeAssistant) -> None:
     entity_state = hass.states.get(TEST_BINARY_SENSOR_FRONT_DOOR_SPEECH_ENTITY_ID)
     assert entity_state
     assert entity_state.state == "unavailable"
+    assert entity_state.attributes["friendly_name"] == "Front Doorbell Speech sound"
 
     async_fire_mqtt_message(hass, "frigate/available", "online")
     await hass.async_block_till_done()
@@ -227,3 +230,20 @@ async def test_binary_sensors_setup_correctly_in_registry(
             TEST_BINARY_SENSOR_STEPS_ALL_OCCUPANCY_ENTITY_ID,
         },
     )
+
+
+async def test_audio_binary_sensor_multiword_label_name(hass: HomeAssistant) -> None:
+    """Verify multi-word Frigate audio labels keep raw entity_id and sentence-case display name."""
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    config["cameras"]["front_door"]["audio"]["listen"].append("fire_alarm")
+    client = create_mock_frigate_client()
+    client.async_get_config = AsyncMock(return_value=config)
+    await setup_mock_frigate_config_entry(hass, client=client)
+
+    entity_state = hass.states.get("binary_sensor.front_door_fire_alarm_sound")
+    assert entity_state
+    assert entity_state.attributes["friendly_name"] == "Front Doorbell Fire alarm sound"
+    entity_registry = er.async_get(hass)
+    entry = entity_registry.async_get("binary_sensor.front_door_fire_alarm_sound")
+    assert entry
+    assert entry.translation_key == "audio"

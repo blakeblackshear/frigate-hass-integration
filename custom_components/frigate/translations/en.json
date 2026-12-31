@@ -57,11 +57,26 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "audio": {
+        "name": "{label} sound"
+      }
+    },
     "select": {
       "profile": {
         "state": {
           "none": "Base Config"
         }
+      }
+    },
+    "sensor": {
+      "sound_level": {
+        "name": "Sound level"
+      }
+    },
+    "switch": {
+      "audio_detection": {
+        "name": "Audio detection"
       }
     }
   }

@@ -143,6 +143,10 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
         )
         self._descriptive_name = descriptive_name if descriptive_name else switch_name
         self._set_entity_id("switch", self._cam_name, self._descriptive_name)
+        if self._descriptive_name == "audio_detection":
+            self._attr_translation_key = "audio_detection"
+        else:
+            self._attr_name = titlecase(get_friendly_name(self._descriptive_name))
 
         self._attr_entity_registry_enabled_default = default_enabled
         self._icon = get_icon_from_switch(self._switch_name)
@@ -189,12 +193,6 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        result: str = titlecase(get_friendly_name(self._descriptive_name))
-        return result
 
     @property
     def is_on(self) -> bool:

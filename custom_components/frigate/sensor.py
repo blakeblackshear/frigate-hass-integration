@@ -658,6 +658,7 @@ class CameraSoundSensor(
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_device_class = SensorDeviceClass.SOUND_PRESSURE
+    _attr_translation_key = "sound_level"
 
     def __init__(
         self,
@@ -694,11 +695,6 @@ class CameraSoundSensor(
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "sound level"
 
     @property
     def native_unit_of_measurement(self) -> Any:

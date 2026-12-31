@@ -159,6 +159,8 @@ class FrigateObjectOccupancySensor(FrigateMQTTEntity, BinarySensorEntity):
 class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
     """Frigate Audio Sensor class."""
 
+    _attr_translation_key = "audio"
+
     def __init__(
         self,
         config_entry: ConfigEntry,
@@ -170,6 +172,9 @@ class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
         self._set_entity_id("binary_sensor", cam_name, audio_name, "sound")
         self._cam_name = cam_name
         self._audio_name = audio_name
+        self._attr_translation_placeholders = {
+            "label": audio_name.replace("_", " ").capitalize()
+        }
         self._is_on = False
         self._frigate_config = frigate_config
 
@@ -216,11 +221,6 @@ class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{self._audio_name} sound"
 
     @property
     def is_on(self) -> bool:
