@@ -315,14 +315,19 @@ class FrigateApiClient:
         """Get data from the API."""
         return await self.api_wrapper("get", str(URL(self._host) / f"{path}/"))
 
+    @property
+    def supports_event_retention(self) -> bool:
+        """Allow the retain endpoint unless the server is known to lack it."""
+        # Compare the release series so beta and build suffixes don't affect it.
+        version = AwesomeVersion(self._server_version.split("-")[0])
+        release = (version.section(0), version.section(1))
+        return version.minor is None or release < (0, 19)
+
     async def async_retain(
         self, event_id: str, retain: bool, decode_json: bool = True
     ) -> dict[str, Any] | str:
         """Un/Retain an event."""
-        # Compare the release series so beta and build suffixes don't affect it.
-        version = AwesomeVersion(self._server_version.split("-")[0])
-        release = (version.section(0), version.section(1))
-        if version.minor is not None and release >= (0, 19):
+        if not self.supports_event_retention:
             raise FrigateEventRetentionUnsupported(
                 "Frigate 0.19 and later do not support event favorites. "
                 "Use exports to keep recordings."

@@ -48,8 +48,6 @@ favorite_event:
   name: Favorite or unfavorite Event
   description: >
     Favorites or unfavorites an event on Frigate versions before 0.19.
-    Favorited events are retained indefinitely. On Frigate 0.19 and later,
-    use exports to keep recordings.
   target:
     entity:
       integration: frigate
