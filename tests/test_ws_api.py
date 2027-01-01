@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 import logging
 from typing import Any
 from unittest.mock import AsyncMock
@@ -15,6 +16,7 @@ from custom_components.frigate.api import FrigateApiClientError
 from homeassistant.core import HomeAssistant
 
 from tests import (
+    TEST_CONFIG,
     TEST_FRIGATE_INSTANCE_ID,
     create_mock_frigate_client,
     setup_mock_frigate_config_entry,
@@ -28,6 +30,103 @@ TEST_LABEL = "person"
 TEST_SUB_LABEL = "mr-frigate"
 TEST_ZONE = "steps"
 TEST_EVENT_DATA = "EVENT_DATA"
+CAMERA_LABELS_REQUEST = {
+    "id": 1,
+    "type": "frigate/camera/labels",
+    "instance_id": TEST_FRIGATE_INSTANCE_ID,
+    "camera": TEST_CAMERA,
+}
+
+
+@pytest.mark.parametrize(
+    ("model_config", "expected_logos"),
+    [
+        (
+            {
+                "detectors": {
+                    "cpu": {
+                        "model": {"labelmap": {"0": "face", "1": "dhl", "2": "amazon"}}
+                    }
+                }
+            },
+            ["amazon", "dhl"],
+        ),
+        (
+            {
+                "models": [
+                    {
+                        "scene": "all",
+                        "all_attributes": ["dhl"],
+                        "labelmap": {"0": "dhl"},
+                    },
+                    {
+                        "scene": "driveway",
+                        "all_attributes": ["custom", "plate"],
+                        "non_logo_attributes": ["plate"],
+                        "labelmap": {"0": "custom", "1": "plate", "2": "car"},
+                    },
+                ]
+            },
+            ["custom"],
+        ),
+        ({}, []),
+    ],
+)
+async def test_get_camera_labels(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    model_config: dict[str, Any],
+    expected_logos: list[str],
+) -> None:
+    """Only return supported logos and tracked objects from the cached config."""
+    client = create_mock_frigate_client()
+    config: dict[str, Any] = deepcopy(TEST_CONFIG)
+    config.update(model_config)
+    config["cameras"][TEST_CAMERA]["detect"]["scene"] = "driveway"
+    client.async_get_config.return_value = config
+    await setup_mock_frigate_config_entry(hass, client=client)
+    client.reset_mock()
+
+    ws_client = await hass_ws_client()
+    await ws_client.send_json(CAMERA_LABELS_REQUEST)
+    response = await ws_client.receive_json()
+    assert response["success"]
+    assert response["result"] == {
+        "logo_attributes": expected_logos,
+        "tracked_objects": ["amazon", "face", "person"],
+    }
+    client.async_get_config.assert_not_called()
+    client.async_get_events.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("instance_id", "camera"),
+    [("missing", TEST_CAMERA), (TEST_FRIGATE_INSTANCE_ID, "missing")],
+)
+async def test_get_camera_labels_not_found(
+    hass: HomeAssistant, hass_ws_client: Any, instance_id: str, camera: str
+) -> None:
+    """Reject unknown instances and cameras."""
+    await setup_mock_frigate_config_entry(hass)
+    ws_client = await hass_ws_client()
+    await ws_client.send_json(
+        {**CAMERA_LABELS_REQUEST, "instance_id": instance_id, "camera": camera}
+    )
+    response = await ws_client.receive_json()
+    assert not response["success"]
+    assert response["error"]["code"] == "not_found"
+
+
+async def test_get_camera_labels_requires_admin(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    """Keep camera configuration restricted to admins."""
+    await setup_mock_frigate_config_entry(hass)
+    ws_client = await hass_ws_client(access_token=hass_read_only_access_token)
+    await ws_client.send_json(CAMERA_LABELS_REQUEST)
+    response = await ws_client.receive_json()
+    assert not response["success"]
+    assert response["error"]["code"] == "unauthorized"
 
 
 async def test_retain_success(hass: HomeAssistant, hass_ws_client: Any) -> None:
