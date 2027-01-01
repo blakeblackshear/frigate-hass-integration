@@ -1,34 +1,309 @@
 {
-    "config": {
-        "step": {
-            "user": {
-                "description": "URL, который вы используете для доступа к Frigate (например, http://frigate:5000/)\n\nЕсли вы используете HassOS с дополнением, URL должен быть http://ccab4aaf-frigate:5000/\n\nHome Assistant требуется доступ к порту 5000 (API) и 8554/8555 (RTSP, WEBRTC) для всех функций.\n\n Интеграция настроит сенсоры, камеры и функциональность медиа-браузера.\n\nСенсоры:\n- Статистика для отслеживания производительности Frigate\n- Количество объектов для всех зон и камер\n\nКамеры:\n- Камеры для снимка последнего обнаруженного объекта с каждой камеры\n- Камеры с поддержкой потока\n\nМедиа-браузер:\n-  Пользовательский интерфейс с миниатюрами для просмотра записей 24/7 по времени и камерам\n\nAPI:\n- API для отправки событий во внешние системы",
-                "data": {
-                    "url": "URL"
-                }
-            }
+  "config": {
+    "step": {
+      "user": {
+        "description": "URL, который вы используете для доступа к Frigate (например, http://frigate:5000/)\n\nЕсли вы используете HassOS с дополнением, URL должен быть http://ccab4aaf-frigate:5000/\n\nHome Assistant требуется доступ к порту 5000 (API) и 8554/8555 (RTSP, WEBRTC) для всех функций.\n\n Интеграция настроит сенсоры, камеры и функциональность медиа-браузера.\n\nСенсоры:\n- Статистика для отслеживания производительности Frigate\n- Количество объектов для всех зон и камер\n\nКамеры:\n- Камеры для снимка последнего обнаруженного объекта с каждой камеры\n- Камеры с поддержкой потока\n\nМедиа-браузер:\n-  Пользовательский интерфейс с миниатюрами для просмотра записей 24/7 по времени и камерам\n\nAPI:\n- API для отправки событий во внешние системы",
+        "data": {
+          "url": "URL",
+          "auth_mode": "Режим аутентификации",
+          "password": "Пароль (необязательно)",
+          "username": "Имя пользователя (необязательно)",
+          "validate_ssl": "Проверять SSL"
         },
-        "error": {
-            "cannot_connect": "Не удалось подключиться",
-            "invalid_url": "Неверный URL"
-        },
-        "abort": {
-            "already_configured": "Устройство уже настроено"
+        "data_description": {
+          "auth_mode": "«Frigate login» использует штатный вход Frigate по имени пользователя и паролю. «HTTP Basic Auth» отправляет имя пользователя и пароль в заголовке Basic Authorization при каждом запросе (для обратных прокси, требующих Basic Auth перед Frigate). «Bearer token» отправляет пароль как статический заголовок Bearer Authorization при каждом запросе (имя пользователя игнорируется); используйте для обратных прокси, ожидающих статический токен."
         }
+      }
     },
-    "options": {
-        "step": {
-            "init": {
-                "data": {
-                    "rtsp_url_template": "Шаблон URL для RTSP (см. документацию)",
-                    "media_browser_enable": "Включить медиа-браузер",
-                    "notification_proxy_enable": "Включить незащищённый прокси-сервер уведомлений",
-                    "notification_proxy_expire_after_seconds": "Запретить неаутентифицированный доступ к уведомлениям после N секунд (0=никогда)"
-                }
-            }
-        },
-        "abort": {
-            "only_advanced_options": "Режим расширенных настроек отключен; доступны только основные параметры"
-        }
+    "error": {
+      "cannot_connect": "Не удалось подключиться",
+      "invalid_url": "Неверный URL",
+      "basic_auth_missing_credentials": "Для HTTP Basic Auth нужны имя пользователя и пароль",
+      "bearer_auth_missing_token": "Для аутентификации по bearer-токену необходимо ввести токен в поле пароля"
+    },
+    "abort": {
+      "already_configured": "Устройство уже настроено"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "rtsp_url_template": "Шаблон URL для RTSP (см. документацию)",
+          "media_browser_enable": "Включить медиа-браузер",
+          "notification_proxy_enable": "Включить незащищённый прокси-сервер уведомлений",
+          "notification_proxy_expire_after_seconds": "Запретить неаутентифицированный доступ к уведомлениям после N секунд (0=никогда)",
+          "enable_webrtc": "Использовать встроенную поддержку WebRTC в Frigate"
+        }
+      }
+    },
+    "abort": {
+      "only_advanced_options": "Режим расширенных настроек отключен; доступны только основные параметры"
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "Базовая конфигурация"
+        },
+        "name": "Профиль"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Статус"
+      },
+      "uptime": {
+        "name": "Время работы"
+      },
+      "sound_level": {
+        "name": "Уровень звука"
+      },
+      "recognized_face": {
+        "name": "Последнее распознанное лицо"
+      },
+      "recognized_plate": {
+        "name": "Последний распознанный номер"
+      },
+      "review_status": {
+        "name": "Статус проверки"
+      },
+      "detector_inference_speed": {
+        "name": "{detector}: скорость вывода"
+      },
+      "gpu_load": {
+        "name": "{gpu}: загрузка GPU"
+      },
+      "object_count": {
+        "name": "Количество: {object}"
+      },
+      "object_active_count": {
+        "name": "Активных: {object}"
+      },
+      "device_temperature": {
+        "name": "Температура: {device}"
+      },
+      "classification": {
+        "name": "Классификация: {model}"
+      },
+      "object_classification": {
+        "name": "Классификация объектов: {model}"
+      },
+      "face_last_camera": {
+        "name": "Последняя камера: {face}"
+      },
+      "plate_last_camera": {
+        "name": "Последняя камера: {plate}"
+      },
+      "object_classification_last_camera": {
+        "name": "Последняя камера: {classification}"
+      },
+      "fps_camera": {
+        "name": "Частота кадров камеры"
+      },
+      "fps_detection": {
+        "name": "Частота детекции"
+      },
+      "fps_process": {
+        "name": "Частота обработки"
+      },
+      "fps_skipped": {
+        "name": "Частота пропуска кадров"
+      },
+      "fps_expected": {
+        "name": "Ожидаемая частота кадров"
+      },
+      "cpu_capture": {
+        "name": "Загрузка CPU: захват"
+      },
+      "cpu_detect": {
+        "name": "Загрузка CPU: детекция"
+      },
+      "cpu_ffmpeg": {
+        "name": "Загрузка CPU: ffmpeg"
+      }
+    },
+    "binary_sensor": {
+      "occupancy": {
+        "name": "Присутствие: {object}"
+      },
+      "motion": {
+        "name": "Движение"
+      },
+      "audio": {
+        "name": "Звук: {label}"
+      }
+    },
+    "switch": {
+      "detect": {
+        "name": "Детекция"
+      },
+      "motion": {
+        "name": "Движение"
+      },
+      "recordings": {
+        "name": "Записи"
+      },
+      "snapshots": {
+        "name": "Снимки"
+      },
+      "improve_contrast": {
+        "name": "Улучшение контраста"
+      },
+      "review_alerts": {
+        "name": "Оповещения проверки"
+      },
+      "review_detections": {
+        "name": "Обнаружения проверки"
+      },
+      "audio_detection": {
+        "name": "Обнаружение звука"
+      },
+      "ptz_autotracker": {
+        "name": "PTZ-автотрекинг"
+      },
+      "object_descriptions": {
+        "name": "Описания объектов"
+      },
+      "review_descriptions": {
+        "name": "Описания проверки"
+      }
+    },
+    "number": {
+      "contour_area": {
+        "name": "Площадь контура"
+      },
+      "threshold": {
+        "name": "Порог"
+      }
+    },
+    "update": {
+      "server": {
+        "name": "Сервер"
+      }
+    },
+    "image": {
+      "object_snapshot": {
+        "name": "Снимок: {object}"
+      }
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "MQTT не настроен",
+      "description": "Frigate требуется интеграция MQTT для получения событий от сервера Frigate. Настройте MQTT с тем же брокером, который использует Frigate. Frigate восстановится самостоятельно."
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "basic": "HTTP Basic Auth",
+        "bearer": "Bearer-токен",
+        "login": "Вход в Frigate"
+      }
+    }
+  },
+  "services": {
+    "export_recording": {
+      "name": "Экспорт записи",
+      "description": "Экспортировать запись или таймлапс.",
+      "fields": {
+        "playback_factor": {
+          "name": "Скорость воспроизведения",
+          "description": "Скорость воспроизведения записи"
+        },
+        "start_time": {
+          "name": "Время начала экспорта",
+          "description": "Начальное время экспортируемой записи"
+        },
+        "end_time": {
+          "name": "Время окончания экспорта",
+          "description": "Конечное время экспортируемой записи"
+        },
+        "name": {
+          "name": "Название",
+          "description": "Необязательное название экспортируемой записи. Если не указано, API сгенерирует его само."
+        }
+      }
+    },
+    "favorite_event": {
+      "name": "Добавить событие в избранное или убрать из него",
+      "description": "Добавляет событие в избранное или убирает из него. Избранные события хранятся бессрочно.",
+      "fields": {
+        "event_id": {
+          "name": "ID события",
+          "description": "ID события, которое нужно добавить в избранное или убрать из него."
+        },
+        "favorite": {
+          "name": "Избранное",
+          "description": "Добавить событие в избранное (включить) или убрать из него (выключить)."
+        }
+      }
+    },
+    "ptz": {
+      "name": "Управление камерой по PTZ",
+      "description": "Поворот / наклон, масштабирование или перемещение камеры в пресет",
+      "fields": {
+        "action": {
+          "name": "Сервис PTZ",
+          "description": "Тип действия PTZ"
+        },
+        "argument": {
+          "name": "Действие PTZ",
+          "description": "left, right, up, down для move; in, out для zoom; имя пресета"
+        }
+      }
+    },
+    "create_event": {
+      "name": "Создать событие",
+      "description": "Создать ручное событие с заданной меткой для камеры.",
+      "fields": {
+        "label": {
+          "name": "Метка",
+          "description": "Метка события"
+        },
+        "sub_label": {
+          "name": "Доп. метка",
+          "description": "Дополнительная метка события"
+        },
+        "duration": {
+          "name": "Длительность",
+          "description": "Заданная длительность события. По умолчанию 30 секунд. 0 — бессрочно."
+        },
+        "include_recording": {
+          "name": "Включать запись",
+          "description": "Сохранять ли записи вместе со снимком события."
+        }
+      }
+    },
+    "end_event": {
+      "name": "Завершить событие",
+      "description": "Завершить ручное событие с указанным ID для камеры.",
+      "fields": {
+        "event_id": {
+          "name": "ID события",
+          "description": "ID события, которое нужно завершить."
+        }
+      }
+    },
+    "review_summarize": {
+      "name": "Сводка проверки",
+      "description": "Получить сводку элементов проверки за указанный период. Доступно только во Frigate 0.17+.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Экземпляр Frigate",
+          "description": "Экземпляр Frigate, из которого брать элементы проверки. Обязательно, если настроено несколько экземпляров Frigate."
+        },
+        "start_time": {
+          "name": "Время начала",
+          "description": "Начальное время периода проверки"
+        },
+        "end_time": {
+          "name": "Время окончания",
+          "description": "Конечное время периода проверки"
+        }
+      }
+    }
+  }
 }

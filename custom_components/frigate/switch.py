@@ -31,6 +31,20 @@ from .icons import get_icon_from_switch
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
+SWITCH_TRANSLATION_KEYS = {
+    "detect",
+    "motion",
+    "recordings",
+    "snapshots",
+    "improve_contrast",
+    "review_alerts",
+    "review_detections",
+    "audio_detection",
+    "ptz_autotracker",
+    "object_descriptions",
+    "review_descriptions",
+}
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -143,8 +157,8 @@ class FrigateSwitch(FrigateMQTTEntity, SwitchEntity):
         )
         self._descriptive_name = descriptive_name if descriptive_name else switch_name
         self._set_entity_id("switch", self._cam_name, self._descriptive_name)
-        if self._descriptive_name == "audio_detection":
-            self._attr_translation_key = "audio_detection"
+        if self._descriptive_name in SWITCH_TRANSLATION_KEYS:
+            self._attr_translation_key = self._descriptive_name
         else:
             self._attr_name = titlecase(get_friendly_name(self._descriptive_name))
 

@@ -39,7 +39,7 @@ class FrigateContainerUpdate(
 ):
     """Frigate container update."""
 
-    _attr_name = "Server"
+    _attr_translation_key = "server"
 
     def __init__(
         self,
@@ -49,6 +49,7 @@ class FrigateContainerUpdate(
         """Construct a FrigateContainerUpdate."""
         FrigateEntity.__init__(self, config_entry)
         CoordinatorEntity.__init__(self, coordinator)
+        self._set_entity_id("update", NAME, "server")
 
     @property
     def unique_id(self) -> str:

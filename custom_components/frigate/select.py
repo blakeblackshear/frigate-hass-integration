@@ -75,6 +75,7 @@ class FrigateProfileSelect(FrigateMQTTEntity, SelectEntity):
                 },
             },
         )
+        self._set_entity_id("select", NAME, "profile")
 
     @callback
     def _state_message_received(self, msg: ReceiveMessage) -> None:
@@ -103,11 +104,6 @@ class FrigateProfileSelect(FrigateMQTTEntity, SelectEntity):
             "configuration_url": self._config_entry.data.get(CONF_URL),
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the entity."""
-        return "Profile"
 
     @property
     def icon(self) -> str:

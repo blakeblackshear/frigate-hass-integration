@@ -86,6 +86,8 @@ class FrigateObjectOccupancySensor(FrigateMQTTEntity, BinarySensorEntity):
         self._obj_name = obj_name
         self._is_on = False
         self._frigate_config = frigate_config
+        self._attr_translation_key = "occupancy"
+        self._attr_translation_placeholders = {"object": get_friendly_name(obj_name)}
 
         super().__init__(
             config_entry,
@@ -134,11 +136,6 @@ class FrigateObjectOccupancySensor(FrigateMQTTEntity, BinarySensorEntity):
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name if self._cam_name not in get_zones(self._frigate_config) else ''}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"{get_friendly_name(self._obj_name)} occupancy"
 
     @property
     def is_on(self) -> bool:
@@ -241,7 +238,7 @@ class FrigateAudioSensor(FrigateMQTTEntity, BinarySensorEntity):
 class FrigateMotionSensor(FrigateMQTTEntity, BinarySensorEntity):
     """Frigate Motion Sensor class."""
 
-    _attr_name = "Motion"
+    _attr_translation_key = "motion"
 
     def __init__(
         self,
