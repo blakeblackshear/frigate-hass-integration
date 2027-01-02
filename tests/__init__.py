@@ -61,6 +61,7 @@ TEST_SENSOR_FRONT_DOOR_PERSON_ACTIVE_ENTITY_ID = "sensor.front_door_person_activ
 TEST_SENSOR_DETECTION_FPS_ENTITY_ID = "sensor.frigate_detection_fps"
 TEST_SENSOR_CPU1_INTFERENCE_SPEED_ENTITY_ID = "sensor.frigate_cpu1_inference_speed"
 TEST_SENSOR_CPU2_INTFERENCE_SPEED_ENTITY_ID = "sensor.frigate_cpu2_inference_speed"
+TEST_SENSOR_CPU1_CPU_USAGE_ENTITY_ID = "sensor.frigate_cpu1_cpu_usage"
 TEST_SENSOR_FRONT_DOOR_CAMERA_FPS_ENTITY_ID = "sensor.front_door_camera_fps"
 TEST_SENSOR_FRONT_DOOR_CAPTURE_CPU_USAGE = "sensor.front_door_capture_cpu_usage"
 TEST_SENSOR_FRONT_DOOR_DETECT_CPU_USAGE = "sensor.front_door_detect_cpu_usage"
@@ -306,6 +307,7 @@ TEST_STATS = {
         "temperatures": {"apex_0": 50.0},
     },
     "cpu_usages": {
+        "42": {"cpu": 20.0, "mem": 3.0},
         "52": {"cpu": 5.0, "mem": 1.0},
         "53": {"cpu": 3.0, "mem": 2.0},
         "54": {"cpu": 15.0, "mem": 4.0},
