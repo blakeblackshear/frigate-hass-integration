@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "URL que usas para acceder a Frigate (p. ej., `http://frigate:5000/`)\n\nSi usas HassOS con el complemento, la URL debe ser `http://ccab4aaf-frigate:5000/`\n\nHome Assistant necesita acceso al puerto 5000 (API) y a los puertos 8554/8555 (RTSP, WebRTC) para disponer de todas las funciones.\n\nLa integración configurará sensores, cámaras y la funcionalidad del explorador multimedia.\n\nSensores:\n- Estadísticas para supervisar el rendimiento de Frigate\n- Recuento de objetos de todas las zonas y cámaras\n\nCámaras:\n- Cámaras con la imagen del último objeto detectado en cada cámara\n- Entidades de cámara con soporte de transmisión\n\nExplorador multimedia:\n- Interfaz enriquecida con miniaturas para explorar los clips de eventos\n- Interfaz enriquecida para explorar las grabaciones 24/7 por mes, día, cámara y hora\n\nAPI:\n- API de notificaciones con endpoints públicos para las imágenes de las notificaciones",
+        "data": {
+          "url": "URL",
+          "validate_ssl": "Validar SSL",
+          "username": "Nombre de usuario (opcional)",
+          "password": "Contraseña (opcional)",
+          "auth_mode": "Modo de autenticación"
+        },
+        "data_description": {
+          "auth_mode": "'Inicio de sesión de Frigate' usa el inicio de sesión nativo de Frigate con nombre de usuario y contraseña. 'HTTP Basic Auth' envía el nombre de usuario y la contraseña como cabecera Basic Authorization en cada solicitud (para proxies inversos que exigen Basic Auth delante de Frigate). 'Bearer token' envía la contraseña como cabecera Bearer Authorization estática en cada solicitud (se ignora el nombre de usuario); úsalo con proxies inversos que esperan un token estático."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se pudo conectar",
+      "invalid_url": "URL no válida",
+      "basic_auth_missing_credentials": "HTTP Basic Auth requiere un nombre de usuario y una contraseña",
+      "bearer_auth_missing_token": "La autenticación con Bearer token requiere introducir el token en el campo de contraseña"
+    },
+    "abort": {
+      "already_configured": "El dispositivo ya está configurado"
+    }
+  },
+  "selector": {
+    "auth_mode": {
+      "options": {
+        "login": "Inicio de sesión de Frigate",
+        "basic": "HTTP Basic Auth",
+        "bearer": "Bearer token"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "enable_webrtc": "Usar la compatibilidad nativa de Frigate con WebRTC",
+          "rtsp_url_template": "Plantilla de URL RTSP (consulta la documentación)",
+          "media_browser_enable": "Activar el explorador multimedia",
+          "notification_proxy_enable": "Activar el proxy de eventos de notificación sin autenticación",
+          "notification_proxy_expire_after_seconds": "Denegar el acceso sin autenticación a las notificaciones tras estos segundos (0=nunca)"
+        }
+      }
+    },
+    "abort": {
+      "only_advanced_options": "El modo avanzado está desactivado y solo hay opciones avanzadas"
+    }
+  },
+  "issues": {
+    "mqtt_not_available": {
+      "title": "MQTT no está configurado",
+      "description": "Frigate necesita la integración MQTT para recibir eventos del servidor de Frigate. Configura MQTT con el mismo bróker que usa Frigate. Frigate se recuperará por sí solo."
+    }
+  },
+  "entity": {
+    "select": {
+      "profile": {
+        "state": {
+          "none": "Configuración base"
+        }
+      }
+    }
+  }
+}
