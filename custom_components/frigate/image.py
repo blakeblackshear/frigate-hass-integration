@@ -6,8 +6,6 @@ import datetime
 import logging
 from typing import Any
 
-from titlecase import titlecase
-
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL
@@ -63,6 +61,8 @@ class FrigateMqttSnapshots(FrigateMQTTEntity, ImageEntity):
         self._obj_name = obj_name
         self._last_image_timestamp: datetime.datetime | None = None
         self._last_image: bytes | None = None
+        self._attr_translation_key = "object_snapshot"
+        self._attr_translation_placeholders = {"object": get_friendly_name(obj_name)}
 
         FrigateMQTTEntity.__init__(
             self,
@@ -112,12 +112,6 @@ class FrigateMqttSnapshots(FrigateMQTTEntity, ImageEntity):
             "configuration_url": f"{self._config_entry.data.get(CONF_URL)}/cameras/{self._cam_name}",
             "manufacturer": NAME,
         }
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        result: str = titlecase(get_friendly_name(self._obj_name))
-        return result
 
     @property
     def image_last_updated(self) -> datetime.datetime | None:
