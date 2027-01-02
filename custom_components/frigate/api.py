@@ -11,6 +11,7 @@ from typing import Any, cast
 
 import aiohttp
 import async_timeout
+from awesomeversion import AwesomeVersion
 from yarl import URL
 
 from homeassistant.auth import jwt_wrapper
@@ -52,6 +53,10 @@ class FrigateApiClientError(Exception):
     """General FrigateApiClient error."""
 
 
+class FrigateEventRetentionUnsupported(FrigateApiClientError):
+    """The server no longer supports favoriting events."""
+
+
 class FrigateApiClient:
     """Frigate API client."""
 
@@ -67,6 +72,7 @@ class FrigateApiClient:
         """Construct API Client."""
         self._host = host
         self._session = session
+        self._server_version = ""
         self._username = username
         self._password = password
         self._token_data: dict[str, Any] = {}
@@ -84,20 +90,23 @@ class FrigateApiClient:
             self._proxy_auth_header = f"Bearer {password}"
 
     async def async_get_version(self) -> str:
-        """Get data from the API."""
-        return cast(
+        """Get the Frigate server version."""
+        self._server_version = cast(
             str,
             await self.api_wrapper(
                 "get", str(URL(self._host) / "api/version"), decode_json=False
             ),
         )
+        return self._server_version
 
     async def async_get_stats(self) -> dict[str, Any]:
         """Get data from the API."""
-        return cast(
-            dict[str, Any],
-            await self.api_wrapper("get", str(URL(self._host) / "api/stats")),
-        )
+        stats = await self.api_wrapper("get", str(URL(self._host) / "api/stats"))
+        # Frigate can be upgraded without reloading the integration.
+        service = stats.get("service") if isinstance(stats, dict) else None
+        if isinstance(service, dict) and "version" in service:
+            self._server_version = str(service["version"])
+        return cast(dict[str, Any], stats)
 
     async def async_get_event(
         self,
@@ -306,10 +315,24 @@ class FrigateApiClient:
         """Get data from the API."""
         return await self.api_wrapper("get", str(URL(self._host) / f"{path}/"))
 
+    @property
+    def supports_event_retention(self) -> bool:
+        """Allow the retain endpoint unless the server is known to lack it."""
+        # Compare the release series so beta and build suffixes don't affect it.
+        version = AwesomeVersion(self._server_version.split("-")[0])
+        release = (version.section(0), version.section(1))
+        return version.minor is None or release < (0, 19)
+
     async def async_retain(
         self, event_id: str, retain: bool, decode_json: bool = True
     ) -> dict[str, Any] | str:
         """Un/Retain an event."""
+        if not self.supports_event_retention:
+            raise FrigateEventRetentionUnsupported(
+                "Frigate 0.19 and later do not support event favorites. "
+                "Use exports to keep recordings."
+            )
+
         result = await self.api_wrapper(
             "post" if retain else "delete",
             str(URL(self._host) / f"api/events/{event_id}/retain"),

@@ -28,6 +28,7 @@ from custom_components.frigate.camera import (
     _two_way_audio_from_stream,
 )
 from custom_components.frigate.const import (
+    ATTR_COORDINATOR,
     ATTR_DURATION,
     ATTR_END_TIME,
     ATTR_EVENT_ID,
@@ -60,8 +61,8 @@ from homeassistant.components.camera import (
     get_camera_from_entity_id,
 )
 from homeassistant.components.websocket_api.const import TYPE_RESULT
-from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import ATTR_ENTITY_ID, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -75,6 +76,7 @@ from . import (
     TEST_FRIGATE_INSTANCE_ID,
     TEST_SERVER_VERSION,
     TEST_STATS,
+    TEST_URL,
     create_mock_frigate_client,
     create_mock_frigate_config_entry,
     setup_mock_frigate_config_entry,
@@ -1422,6 +1424,100 @@ async def test_retain_service_call(
         blocking=True,
     )
     client.async_retain.assert_called_with(event_id, True)
+
+
+async def _setup_retain_entry(
+    hass: HomeAssistant,
+    aioclient_mock: Any,
+    version: str,
+    url: str = TEST_URL,
+    client_id: str = TEST_FRIGATE_INSTANCE_ID,
+) -> ConfigEntry:
+    """Set up a real client with a server version independent of the config schema."""
+    config: dict[str, Any] = copy.deepcopy(TEST_CONFIG)
+    config["mqtt"]["client_id"] = client_id
+    config["face_recognition"] = {}
+    config["classification"] = {}
+    aioclient_mock.get(f"{url}/api/stats", json=TEST_STATS)
+    aioclient_mock.get(f"{url}/api/version", text=version)
+    aioclient_mock.get(f"{url}/api/config", json=config)
+    entry: ConfigEntry = create_mock_frigate_config_entry(
+        hass, data={CONF_URL: url}, entry_id=client_id, title=url
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+@pytest.mark.parametrize("favorite", [True, False])
+async def test_retain_unsupported(
+    hass: HomeAssistant, aioclient_mock: Any, hass_ws_client: Any, favorite: bool
+) -> None:
+    """Offer the action only while another server can still use it."""
+    await _setup_retain_entry(hass, aioclient_mock, "0.19.0-beta1")
+    assert not hass.services.has_service(DOMAIN, SERVICE_FAVORITE_EVENT)
+    assert hass.services.has_service(DOMAIN, SERVICE_EXPORT_RECORDING)
+
+    older = await _setup_retain_entry(
+        hass, aioclient_mock, "0.18.4", "http://older.example.com", "older"
+    )
+    assert hass.services.has_service(DOMAIN, SERVICE_FAVORITE_EVENT)
+    aioclient_mock.clear_requests()
+
+    event_id = "1656282822.206673-bovnfg"
+    with pytest.raises(ServiceValidationError, match=r"0\.19.*exports") as exc:
+        await hass.services.async_call(
+            DOMAIN,
+            SERVICE_FAVORITE_EVENT,
+            {
+                ATTR_ENTITY_ID: TEST_CAMERA_FRONT_DOOR_ENTITY_ID,
+                ATTR_EVENT_ID: event_id,
+                ATTR_FAVORITE: favorite,
+            },
+            blocking=True,
+        )
+
+    assert await hass.config_entries.async_unload(older.entry_id)
+    assert not hass.services.has_service(DOMAIN, SERVICE_FAVORITE_EVENT)
+
+    ws_client = await hass_ws_client()
+    await ws_client.send_json(
+        {
+            "id": 1,
+            "type": "frigate/event/retain",
+            "instance_id": TEST_FRIGATE_INSTANCE_ID,
+            "event_id": event_id,
+            "retain": favorite,
+        }
+    )
+    response = await ws_client.receive_json()
+    assert not response["success"]
+    assert response["error"] == {"code": "not_supported", "message": str(exc.value)}
+    assert aioclient_mock.call_count == 0
+
+
+async def test_retain_service_version_changes(
+    hass: HomeAssistant, aioclient_mock: Any
+) -> None:
+    """Recheck availability when a running instance changes version."""
+    entry = await _setup_retain_entry(hass, aioclient_mock, "0.18.4")
+    await _setup_retain_entry(
+        hass, aioclient_mock, "0.19.0", "http://new.example.com", "new"
+    )
+    assert hass.services.has_service(DOMAIN, SERVICE_FAVORITE_EVENT)
+    coordinator = hass.data[DOMAIN][entry.entry_id][ATTR_COORDINATOR]
+    for version, available in (
+        ("0.19.0", False),
+        ("unknown", True),
+        ("0.19.0", False),
+        ("0.18.4", True),
+    ):
+        aioclient_mock.clear_requests()
+        stats: dict[str, Any] = copy.deepcopy(TEST_STATS)
+        stats["service"]["version"] = version
+        aioclient_mock.get(f"{TEST_URL}/api/stats", json=stats)
+        await coordinator.async_refresh()
+        assert hass.services.has_service(DOMAIN, SERVICE_FAVORITE_EVENT) is available
 
 
 async def test_ptz_move_service_call(

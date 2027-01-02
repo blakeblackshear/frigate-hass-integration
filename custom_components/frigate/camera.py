@@ -15,7 +15,11 @@ from jinja2 import Template
 import voluptuous as vol
 from yarl import URL
 
-from custom_components.frigate.api import FrigateApiClient, FrigateApiClientError
+from custom_components.frigate.api import (
+    FrigateApiClient,
+    FrigateApiClientError,
+    FrigateEventRetentionUnsupported,
+)
 from homeassistant.components.camera import (
     Camera,
     CameraEntityFeature,
@@ -32,6 +36,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util.hass_dict import HassKey
 
 from . import (
     FrigateDataUpdateCoordinator,
@@ -85,6 +90,8 @@ except (
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
+_FAVORITE_EVENT_ENTRIES: HassKey[set[str]] = HassKey("frigate.favorite_event_entries")
+
 # How long to wait before checking a go2rtc stream for two-way audio again
 # when the last check failed or go2rtc couldn't probe every source.
 TWO_WAY_AUDIO_RETRY_SECONDS = 300
@@ -137,14 +144,6 @@ async def async_setup_entry(
         SERVICE_EXPORT_RECORDING,
     )
     platform.async_register_entity_service(
-        SERVICE_FAVORITE_EVENT,
-        {
-            vol.Required(ATTR_EVENT_ID): str,
-            vol.Optional(ATTR_FAVORITE, default=True): bool,
-        },
-        SERVICE_FAVORITE_EVENT,
-    )
-    platform.async_register_entity_service(
         SERVICE_PTZ,
         {
             vol.Required(ATTR_PTZ_ACTION): str,
@@ -171,6 +170,36 @@ async def async_setup_entry(
         SERVICE_END_EVENT,
         supports_response=SupportsResponse.OPTIONAL,
     )
+
+    # Home Assistant shares the action across all Frigate camera platforms.
+    favorite_entries = hass.data.setdefault(_FAVORITE_EVENT_ENTRIES, set())
+
+    @callback
+    def async_update_favorite_service(*, unloading: bool = False) -> None:
+        """Offer the action while at least one loaded instance can use it."""
+        was_available = bool(favorite_entries)
+        if not unloading and frigate_client.supports_event_retention:
+            favorite_entries.add(entry.entry_id)
+        else:
+            favorite_entries.discard(entry.entry_id)
+
+        if was_available == bool(favorite_entries):
+            return
+        if not favorite_entries:
+            hass.services.async_remove(DOMAIN, SERVICE_FAVORITE_EVENT)
+            return
+        platform.async_register_entity_service(
+            SERVICE_FAVORITE_EVENT,
+            {
+                vol.Required(ATTR_EVENT_ID): str,
+                vol.Optional(ATTR_FAVORITE, default=True): bool,
+            },
+            SERVICE_FAVORITE_EVENT,
+        )
+
+    async_update_favorite_service()
+    entry.async_on_unload(lambda: async_update_favorite_service(unloading=True))
+    entry.async_on_unload(coordinator.async_add_listener(async_update_favorite_service))
 
 
 def _latest_frame_query(
@@ -529,7 +558,10 @@ class FrigateCamera(
 
     async def favorite_event(self, event_id: str, favorite: bool) -> None:
         """Favorite an event."""
-        await self._client.async_retain(event_id, favorite)
+        try:
+            await self._client.async_retain(event_id, favorite)
+        except FrigateEventRetentionUnsupported as err:
+            raise ServiceValidationError(str(err)) from err
 
     async def ptz(self, action: str, argument: str) -> None:
         """Run PTZ command."""
