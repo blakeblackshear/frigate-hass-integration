@@ -871,6 +871,39 @@ async def test_create_event(
     )
 
 
+async def test_create_event_pre_capture(
+    aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any
+) -> None:
+    """Test async_create_event sends pre_capture, including zero."""
+    camera = "front_door"
+    create_success = {"success": True, "message": "Event created"}
+
+    async def create_handler(request: web.Request) -> web.Response:
+        """Event create handler."""
+        body = await request.json()
+        assert body == {
+            "duration": 30,
+            "include_recording": True,
+            "sub_label": "",
+            "pre_capture": 0,
+        }
+
+        return web.json_response(create_success)
+
+    server = await start_frigate_server(
+        aiohttp_server,
+        [
+            web.post(f"/api/events/{camera}/doorbell_press/create", create_handler),
+        ],
+    )
+
+    frigate_client = FrigateApiClient(str(server.make_url("/")), aiohttp_session)
+    assert (
+        await frigate_client.async_create_event(camera, "doorbell_press", pre_capture=0)
+        == create_success
+    )
+
+
 async def test_end_event(
     aiohttp_session: aiohttp.ClientSession, aiohttp_server: Any
 ) -> None:

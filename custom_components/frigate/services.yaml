@@ -163,6 +163,19 @@ create_event:
       default: true
       selector:
         boolean:
+    pre_capture:
+      name: Pre Capture
+      description: >
+        Seconds of footage to include before the event starts.
+        Leave unset to use the camera's configured pre-capture.
+      required: false
+      advanced: false
+      example: 0
+      selector:
+        number:
+          min: 0
+          max: 300
+          step: 1
 
 end_event:
   name: End an event

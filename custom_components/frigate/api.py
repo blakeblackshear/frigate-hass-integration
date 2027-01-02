@@ -386,18 +386,25 @@ class FrigateApiClient:
         sub_label: str = "",
         duration: int | None = 30,
         include_recording: bool = True,
+        *,
+        pre_capture: int | None = None,
     ) -> dict[str, Any]:
         """Create an event."""
+        data: dict[str, Any] = {
+            "sub_label": sub_label,
+            "duration": duration,
+            "include_recording": include_recording,
+        }
+        # Leave it out to keep the camera's configured pre-capture.
+        if pre_capture is not None:
+            data["pre_capture"] = pre_capture
+
         return cast(
             dict[str, Any],
             await self.api_wrapper(
                 "post",
                 str(URL(self._host) / f"api/events/{camera}/{label}/create"),
-                data={
-                    "sub_label": sub_label,
-                    "duration": duration,
-                    "include_recording": include_recording,
-                },
+                data=data,
             ),
         )
 

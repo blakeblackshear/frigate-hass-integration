@@ -34,6 +34,7 @@ from custom_components.frigate.const import (
     ATTR_FAVORITE,
     ATTR_LABEL,
     ATTR_PLAYBACK_FACTOR,
+    ATTR_PRE_CAPTURE,
     ATTR_PTZ_ACTION,
     ATTR_PTZ_ARGUMENT,
     ATTR_START_TIME,
@@ -1519,6 +1520,7 @@ async def test_create_event_service_call(
         "",
         30,
         True,
+        pre_capture=None,
     )
 
 
@@ -1550,6 +1552,36 @@ async def test_create_event_service_call_indefinite(
         "",
         None,
         True,
+        pre_capture=None,
+    )
+
+
+async def test_create_event_service_call_pre_capture(
+    hass: HomeAssistant,
+) -> None:
+    """Test create event service call with a pre-capture override."""
+    client = create_mock_frigate_client()
+    client.async_create_event = AsyncMock(return_value={"success": True})
+    await setup_mock_frigate_config_entry(hass, client=client)
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_CREATE_EVENT,
+        {
+            ATTR_ENTITY_ID: TEST_CAMERA_FRONT_DOOR_ENTITY_ID,
+            ATTR_LABEL: "doorbell_press",
+            ATTR_PRE_CAPTURE: 0,
+        },
+        blocking=True,
+    )
+
+    client.async_create_event.assert_called_with(
+        "front_door",
+        "doorbell_press",
+        "",
+        30,
+        True,
+        pre_capture=0,
     )
 
 

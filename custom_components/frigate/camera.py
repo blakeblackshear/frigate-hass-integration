@@ -57,6 +57,7 @@ from .const import (
     ATTR_LABEL,
     ATTR_NAME,
     ATTR_PLAYBACK_FACTOR,
+    ATTR_PRE_CAPTURE,
     ATTR_PTZ_ACTION,
     ATTR_PTZ_ARGUMENT,
     ATTR_START_TIME,
@@ -159,6 +160,7 @@ async def async_setup_entry(
             vol.Optional(ATTR_SUB_LABEL, default=""): str,
             vol.Optional(ATTR_DURATION, default=30): int,
             vol.Optional(ATTR_INCLUDE_RECORDING, default=True): bool,
+            vol.Optional(ATTR_PRE_CAPTURE): vol.All(int, vol.Range(min=0)),
         },
         SERVICE_CREATE_EVENT,
         supports_response=SupportsResponse.OPTIONAL,
@@ -542,7 +544,12 @@ class FrigateCamera(
         )
 
     async def create_event(
-        self, label: str, sub_label: str, duration: int, include_recording: bool
+        self,
+        label: str,
+        sub_label: str,
+        duration: int,
+        include_recording: bool,
+        pre_capture: int | None = None,
     ) -> dict[str, Any]:
         """Create an event."""
         if label == "":
@@ -554,6 +561,7 @@ class FrigateCamera(
             sub_label,
             duration if duration > 0 else None,
             include_recording,
+            pre_capture=pre_capture,
         )
 
     async def end_event(self, event_id: str) -> dict[str, Any]:

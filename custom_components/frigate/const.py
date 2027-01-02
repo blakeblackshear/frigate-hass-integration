@@ -50,6 +50,7 @@ ATTR_LABEL = "label"
 ATTR_SUB_LABEL = "sub_label"
 ATTR_DURATION = "duration"
 ATTR_INCLUDE_RECORDING = "include_recording"
+ATTR_PRE_CAPTURE = "pre_capture"
 ATTR_NAME = "name"
 
 # Configuration and options
