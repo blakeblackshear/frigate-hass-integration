@@ -8,6 +8,7 @@ import voluptuous as vol
 
 from custom_components.frigate.api import FrigateApiClient, FrigateApiClientError
 from custom_components.frigate.const import (
+    ATTR_CONFIG,
     ATTR_WS_EVENT_PROXY,
     ATTR_WS_REVIEW_PROXY,
     DOMAIN,
@@ -18,13 +19,14 @@ from custom_components.frigate.views import (
 )
 from custom_components.frigate.ws_proxy import WSEventProxy, WSReviewProxy
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 
 def async_setup(hass: HomeAssistant) -> None:
     """Set up the recorder websocket API."""
+    websocket_api.async_register_command(hass, ws_get_camera_labels)
     websocket_api.async_register_command(hass, ws_retain_event)
     websocket_api.async_register_command(hass, ws_get_recordings)
     websocket_api.async_register_command(hass, ws_get_recordings_summary)
@@ -55,6 +57,67 @@ def _get_client_or_send_error(
         )
         return None
     return client
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "frigate/camera/labels",
+        vol.Required("instance_id"): str,
+        vol.Required("camera"): str,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_get_camera_labels(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Return model logo attributes and camera tracking labels for editors."""
+    # Import here to avoid a circular import with __init__.
+    from custom_components.frigate import get_camera_model_config
+
+    entry = get_config_entry_for_frigate_instance_id(hass, msg["instance_id"])
+    if entry is None:
+        connection.send_error(
+            msg["id"],
+            websocket_api.const.ERR_NOT_FOUND,
+            f"Unable to find Frigate instance {msg['instance_id']}",
+        )
+        return
+
+    config = hass.data[DOMAIN][entry.entry_id][ATTR_CONFIG]
+    camera = config["cameras"].get(msg["camera"])
+    if camera is None:
+        connection.send_error(
+            msg["id"],
+            websocket_api.const.ERR_NOT_FOUND,
+            f"Unable to find camera {msg['camera']}",
+        )
+        return
+
+    model = get_camera_model_config(config, camera)
+    logos = set(model.get("all_attributes", []))
+    logos.difference_update(model.get("non_logo_attributes", ["face", "license_plate"]))
+
+    # The default attribute map can include logos the detector cannot recognize.
+    # Before 0.19 the merged label map was published under each detector.
+    if config.get("models"):
+        labels = set(model.get("labelmap", {}).values())
+    else:
+        labels = {
+            label
+            for detector in config.get("detectors", {}).values()
+            for label in (detector.get("model") or {}).get("labelmap", {}).values()
+        }
+
+    connection.send_result(
+        msg["id"],
+        {
+            "logo_attributes": sorted(logos & labels),
+            "tracked_objects": sorted(camera["objects"]["track"]),
+        },
+    )
 
 
 @websocket_api.websocket_command(
